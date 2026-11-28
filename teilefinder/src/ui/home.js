@@ -13,7 +13,14 @@ function wishlistDisplayItems(){
  return wishlist.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
 }
 function queueResultRender(){if(resultRenderTimer===undefined)resultRenderTimer=setTimeout(()=>{resultRenderTimer=undefined;render();},50);}
-function isWishlistItemActive(itemId){return checkingList&&(wishlistBatch?wishlist.find(item=>!wishlistBatch.finished.has(item.id))?.id===itemId:activeWishlistId===itemId);}
+function isWishlistItemActive(itemId){
+ if(!checkingList)return false;
+ if(!wishlistBatch)return activeWishlistId===itemId;
+ const active=new Set([...wishlistBatch.active.values()].filter(id=>!wishlistBatch.finished.has(id)));
+ // Keep one running article highlighted until its shop work ends, including fallbacks.
+ if(!active.has(wishlistBatch.highlighted))wishlistBatch.highlighted=active.values().next().value;
+ return wishlistBatch.highlighted===itemId;
+}
 function syncWishlistActivity(){
  for(const row of document.querySelectorAll('[data-wishlist-item]')){
   const active=isWishlistItemActive(row.dataset.wishlistItem);row.classList.toggle('wishlist-item-refreshing',active);
@@ -311,9 +318,10 @@ function updateWishlistProgress(shopsDone=0){
  if(!wishlistProgress){button.style.removeProperty('--wishlist-progress');button.removeAttribute('aria-label');button.textContent='Wunschliste prüfen';return;}
  const {completed,total}=wishlistProgress;
  const fraction=wishlistProgress.checkedShops!==undefined?wishlistProgress.checkedShops/(total*4):(completed+Math.min(4,Math.max(0,shopsDone))/4)/total;
- wishlistProgress.percent=Math.max(wishlistProgress.percent,Math.min(100,Math.round(fraction*100)));
+ const limit=wishlistProgress.single||completed===total?100:99;
+ wishlistProgress.percent=Math.min(limit,Math.max(wishlistProgress.percent,completed===total?100:Math.round(fraction*100)));
  button.style.setProperty('--wishlist-progress',wishlistProgress.percent+'%');
- button.textContent=wishlistProgress.single?Math.min(4,Math.max(0,shopsDone))+' / 4 Shops…':'Prüfe '+Math.min(completed+1,total)+' / '+total+'…';
+ button.textContent=wishlistProgress.single?Math.min(4,Math.max(0,shopsDone))+' / 4 Shops…':completed+' / '+total+' geprüft';
  button.setAttribute('aria-label','Wunschliste prüfen: '+wishlistProgress.percent+' Prozent abgeschlossen. Klicken zum Stoppen.');
 }
 function resetWishlistBatchDeadline(batch){

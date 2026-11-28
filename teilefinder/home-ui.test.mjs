@@ -189,11 +189,12 @@ test('Wishlist button fill follows completed shops and items, never regresses, a
  const attrs={},style={},classes=new Set();const button={classList:{toggle(name,on){on?classes.add(name):classes.delete(name);}},style:{setProperty(k,v){style[k]=v;},removeProperty(k){delete style[k];}},setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];}};
  const ctx=uiContext({wishlistProgress:{completed:0,total:2,percent:0},document:{querySelector:()=>button}});
  vm.runInContext(home.slice(home.indexOf('function updateWishlistProgress('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
- ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'0%');assert.equal(button.textContent,'Prüfe 1 / 2…');assert.ok(classes.has('is-checking'));
+ ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'0%');assert.equal(button.textContent,'0 / 2 geprüft');assert.ok(classes.has('is-checking'));
  ctx.updateWishlistProgress(2);assert.equal(style['--wishlist-progress'],'25%');assert.match(attrs['aria-label'],/25 Prozent.*Stoppen/);
  ctx.updateWishlistProgress(1);assert.equal(style['--wishlist-progress'],'25%');
- ctx.wishlistProgress.completed=1;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'50%');assert.equal(button.textContent,'Prüfe 2 / 2…');
- ctx.updateWishlistProgress(4);assert.equal(style['--wishlist-progress'],'100%');
+ ctx.wishlistProgress.completed=1;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'50%');assert.equal(button.textContent,'1 / 2 geprüft');
+ ctx.updateWishlistProgress(4);assert.equal(style['--wishlist-progress'],'99%');
+ ctx.wishlistProgress.completed=2;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'100%');assert.equal(button.textContent,'2 / 2 geprüft');
  ctx.wishlistProgress=null;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],undefined);assert.equal(attrs['aria-label'],undefined);assert.equal(button.textContent,'Wunschliste prüfen');assert.ok(!classes.has('is-checking'));
 });
 
@@ -323,14 +324,27 @@ test('Full wishlist refresh routes interleaved shops to their own article and pr
  send('result','two',{shop:'BIKE24',offers:[]});assert.equal(saves,2,'Late events from cancelled batch cannot overwrite saved results');
 });
 
-test('Wishlist highlights only the earliest unfinished item even when later items finish first',()=>{
- const ctx=uiContext({checkingList:true,wishlist:[{id:'slow'},{id:'fast'},{id:'last'}],wishlistBatch:{finished:new Set(['fast'])}});
+test('Wishlist highlights one actually active article, not an earlier item waiting in a fallback queue',()=>{
+ const ctx=uiContext({checkingList:true,wishlist:[{id:'slow'},{id:'fast'},{id:'last'}],wishlistBatch:{finished:new Set(['fast']),active:new Map([['BIKE24','last'],['r2-bike','fast']])}});
  vm.runInContext(home.slice(home.indexOf('function isWishlistItemActive('),home.indexOf('function syncWishlistActivity(')),ctx);
  const highlighted=()=>ctx.wishlist.filter(item=>ctx.isWishlistItemActive(item.id)).map(item=>item.id);
- assert.deepEqual(highlighted(),['slow']);ctx.wishlistBatch.finished.add('slow');assert.deepEqual(highlighted(),['last']);
- ctx.wishlistBatch.finished.add('last');assert.deepEqual(highlighted(),[]);
+ assert.deepEqual(highlighted(),['last'],'Waiting first row must not stay highlighted');
+ ctx.wishlistBatch.active.set('r2-bike','slow');assert.deepEqual(highlighted(),['last'],'Keep the current active highlight stable');
+ ctx.wishlistBatch.active.delete('BIKE24');assert.deepEqual(highlighted(),['slow']);
+ ctx.wishlistBatch.finished.add('slow');assert.deepEqual(highlighted(),[]);
+ ctx.wishlistBatch.active.clear();assert.deepEqual(highlighted(),[]);
  ctx.wishlistBatch=null;ctx.activeWishlistId='fast';assert.deepEqual(highlighted(),['fast']);
  ctx.checkingList=false;assert.deepEqual(highlighted(),[]);
+});
+
+test('Batch progress counts finished articles explicitly and cannot reach 100 before finalisation',()=>{
+ const button={classList:{toggle(){}},style:{setProperty(){},removeProperty(){}},setAttribute(){},removeAttribute(){}},status={};
+ const ctx=uiContext({wishlistProgress:{completed:0,total:13,percent:0,checkedShops:0},document:{querySelector:s=>s==='#status'?status:button}});
+ vm.runInContext(home.slice(home.indexOf('function updateWishlistProgress('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
+ const batch={finished:new Set(['two','three','four']),states:new Map(Array.from({length:13},(_,i)=>[String(i),new Map(['A','B','C','D'].map(shop=>[shop,{done:true}]))]))};
+ ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'3 / 13 geprüft');assert.equal(status.textContent,'3 / 13 Artikel geprüft');assert.equal(ctx.wishlistProgress.percent,99);
+ batch.finished=new Set(batch.states.keys());ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'13 / 13 geprüft');assert.equal(ctx.wishlistProgress.percent,100);
+ ctx.wishlistProgress={completed:0,total:1,percent:0,single:true};ctx.updateWishlistProgress(2);assert.equal(button.textContent,'2 / 4 Shops…');assert.equal(ctx.wishlistProgress.percent,50);
 });
 
 test('Ad hoc rejects an explicitly different fallback GTIN without replacing the input EAN; batch data retains evidence until item validation',()=>{
@@ -359,8 +373,8 @@ test('Batch activity advances before slow wishlist and history writes, including
  const pending=send('batch-item-done','one',{id:'batch:one'});
  await new Promise(setImmediate);
  assert.equal(saves,1);assert.equal(histories,0);assert.equal(batch.done.size,0);
- assert.equal(ctx.isWishlistItemActive('one'),false,'Search completion must not wait for storage');assert.equal(ctx.isWishlistItemActive('two'),true);
- assert.deepEqual(highlights.at(-1),['two']);assert.equal(ctx.wishlistProgress.completed,1);
+ assert.equal(ctx.isWishlistItemActive('one'),false,'Search completion must not wait for storage');assert.equal(ctx.isWishlistItemActive('two'),false,'Waiting work is not active');
+ assert.deepEqual(highlights.at(-1),[]);assert.equal(ctx.wishlistProgress.completed,1);
  send('batch-shop-active','two',{shop:'BIKE24',active:true});send('batch-item-done','one',{id:'batch:one'});
  releaseSave();await new Promise(setImmediate);assert.equal(histories,1);assert.equal(batch.done.size,0);assert.equal(ctx.isWishlistItemActive('two'),true);
  releaseHistory();await pending;await batch.writes;assert.equal(saves,1);assert.equal(histories,1);assert.ok(batch.done.has('one'));

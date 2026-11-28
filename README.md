@@ -14,7 +14,7 @@ Browser-Erweiterung für **Firefox und Chrome**: Preise, Varianten und Lagerstat
 - Lieferbare Artikel als nach Shop gruppierte Liste mit anklickbaren Links kopieren.
 - Browser-Farbschema mit Sonne/Mond-Schalter; Bilder in verwalteten Shop-Tabs optional laden.
 
-Pro Teilefinder-Tab wird höchstens ein Such-Tab je Shop wiederverwendet. Jeder Shop arbeitet die Wunschliste in einer eigenen seriellen Warteschlange ab. Schnellere Shops können bereits den nächsten Artikel prüfen; es bleiben maximal vier Shop-Tabs. Ein Klick auf den Fortschritt stoppt die Suche und erhält bereits gefundene Ergebnisse. Es gibt keine Warenkorb- oder Bestellaktionen.
+Pro Teilefinder-Tab wird höchstens ein Such-Tab je Shop wiederverwendet. Jeder Shop arbeitet die Wunschliste in einer eigenen seriellen Warteschlange ab. Schnellere Shops können bereits den nächsten Artikel prüfen; es bleiben maximal vier Shop-Tabs. Der Fortschritt zählt abgeschlossene Artikel; höchstens eine tatsächlich laufende Artikelprüfung wird hervorgehoben. Ein Klick auf den Fortschritt stoppt die Suche und erhält bereits gefundene Ergebnisse. Es gibt keine Warenkorb- oder Bestellaktionen.
 
 Wenn eine Namenssuche kein passendes Angebot im Preis- und Variantenfilter liefert, wird bei genau einer eindeutig erkannten Modellnummer einmal zusätzlich nach dieser gesucht. Treffer müssen weiterhin zum ursprünglichen Namen passen; Marke, Modell und Produktbeschreibung werden geprüft. Sicherheitsprüfungen und technische Fehler lösen diesen Zusatzversuch nicht aus. Erfolgreiche Suchen bleiben unverändert, je Shop wird derselbe Tab wiederverwendet.
 
