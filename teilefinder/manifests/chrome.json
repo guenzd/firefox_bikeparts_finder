@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Teilefinder – Fahrradteile vergleichen",
-  "version": "0.8.49",
+  "version": "0.8.50",
   "description": "Vergleicht Fahrradteile in vier Shops direkt in deinem Browser. Ohne lokalen Server.",
   "permissions": [
     "storage",
@@ -18,7 +18,9 @@
         "https://www.r2-bike.com/*",
         "https://www.bike24.de/*",
         "https://www.bike-discount.de/*",
-        "https://www.bike-components.de/*"
+        "https://www.bike-components.de/*",
+        "https://www.bike-components.com/*",
+        "https://bike-components.com/*"
       ],
       "js": [
         "platform/api.js",
@@ -56,6 +58,8 @@
     "https://www.r2-bike.com/*",
     "https://www.bike24.de/*",
     "https://www.bike-discount.de/*",
-    "https://www.bike-components.de/*"
+    "https://www.bike-components.de/*",
+    "https://www.bike-components.com/*",
+    "https://bike-components.com/*"
   ]
 }

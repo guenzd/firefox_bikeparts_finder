@@ -2,7 +2,8 @@
 function createTabRegistry(api){
  if(!api.storage.session)throw Error('Sitzungsspeicher für Shop-Tabs fehlt.');
  const key='ownedShopTabs',home=api.runtime.getURL('ui/home.html');
- const hosts=new Set(['bike24.de','bike-discount.de','bike-components.de','r2-bike.com']);
+ const hostKey=host=>String(host||'').replace(/^www\./,'').replace(/^bike-components\.de$/,'bike-components.com');
+ const hosts=new Set(['bike24.de','bike-discount.de','bike-components.de','bike-components.com','r2-bike.com']);
  let writes=Promise.resolve();
  const serial=work=>{const result=writes.then(work);writes=result.catch(()=>{});return result;};
  const read=async()=>{const data=await api.storage.session.get(key);return data[key]&&typeof data[key]==='object'?data[key]:{};};
@@ -26,7 +27,7 @@ function createTabRegistry(api){
     const registry=await read(),ids=Array.isArray(registry[data.owner])?registry[data.owner]:[];
     if(data.type==='shop-image-settings'){if(typeof data.loadImages==='boolean'){const previous=await imageSetting();await syncImages(registry,data.loadImages);try{await api.storage.local.set({loadShopImages:data.loadImages});}catch(error){await syncImages(registry,previous);throw error;}}return {loadImages:await imageSetting()};}
     if(data.type==='find-shop-tab'){
-     for(const id of ids){const tab=await api.tabs.get(id).catch(()=>null);if(tab&&shopURL(tab.pendingUrl||tab.url)&&new URL(tab.pendingUrl||tab.url).hostname.replace(/^www\./,'')===data.host.replace(/^www\./,''))return {tab};}
+     for(const id of ids){const tab=await api.tabs.get(id).catch(()=>null);if(tab&&shopURL(tab.pendingUrl||tab.url)&&hostKey(new URL(tab.pendingUrl||tab.url).hostname)===hostKey(data.host))return {tab};}
      return {};
     }
     delete registry[data.owner];await write(registry);let closed=0;

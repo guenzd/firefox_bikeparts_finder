@@ -1,5 +1,5 @@
 // Price observations are keyed by search and confirmed EAN; repeated final messages update the same observation.
-const historyHosts=new Set(['bike24.de','bike-discount.de','bike-components.de','r2-bike.com']);
+const historyHosts=new Set(['bike24.de','bike-discount.de','bike-components.de','bike-components.com','r2-bike.com']);
 function cleanPriceHistory(rows){
  if(!Array.isArray(rows)||rows.length>50000)throw Error('Ungültige Preishistorie.');
  return rows.map(row=>{

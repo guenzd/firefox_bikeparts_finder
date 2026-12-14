@@ -139,7 +139,7 @@ test('A completed but unconfirmed saved variant is checked once, retains its dia
 
 test('Known variants sharing one URL are restored separately without revisiting the product page or trusting cached prices',async()=>{
  const ctx=vm.createContext({searchPlatform:{runtime:{onMessage:{addListener(){}}}},URL,setTimeout:(fn,ms)=>ms<10000?setImmediate(fn):setTimeout(fn,ms),clearTimeout});
- for(const file of ['core/products.js','core/variant-match.js','core/search-controller.js'])vm.runInContext(readFileSync(new URL('./src/'+file,import.meta.url),'utf8'),ctx);
+ for(const file of ['core/identifiers.js','core/products.js','core/variant-match.js','core/search-controller.js'])vm.runInContext(readFileSync(new URL('./src/'+file,import.meta.url),'utf8'),ctx);
  const url='https://www.bike-discount.de/de/generic-product',shop={id:'bike-discount',name:'Bike-Discount',host:'www.bike-discount.de'};
  const hints=['A','B'].map(value=>({url,name:'Generic product',variant:value,price:999,selection:[{kind:'radio',id:value,value,text:value}]}));
  const job={source:99,query:'Generic product',nameQuery:'Generic product',variant:'',knownShops:[{name:shop.name,offers:hints}]};ctx.job=job;vm.runInContext('jobs.set(job.source,job)',ctx);ctx.matches=(name,query)=>name===query;

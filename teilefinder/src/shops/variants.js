@@ -193,3 +193,68 @@ function guardBike24Purchase(){
  document.addEventListener('submit',block,true);document.addEventListener('click',block,true);
  return ()=>{document.removeEventListener('submit',block,true);document.removeEventListener('click',block,true);};
 }
+
+// Current bike-components pages use Scayle variant keys and labelled radio
+// options. Read the selected SKU's schema only, never a sibling's GTIN/price.
+function bikeComponentsVariantKey(value){
+ if(!value)return '';
+ try{
+  // Nuxt serialises explicit record fields as indexes into a flat data array.
+  // Resolve only id/referenceKey primitives; do not infer IDs by array order.
+  const data=JSON.parse(document.querySelector('#__NUXT_DATA__')?.textContent||'null');
+  if(!Array.isArray(data))return '';
+  const keys=new Set(data.filter(row=>row&&typeof row==='object'&&!Array.isArray(row)&&Number.isInteger(row.id)&&Number.isInteger(row.referenceKey)&&String(data[row.id])===String(value)&&typeof data[row.referenceKey]==='string').map(row=>data[row.referenceKey]));
+  return keys.size===1?[...keys][0]:'';
+ }catch{return '';}
+}
+function bikeComponentsCurrentOffer(fallback,selection=[]){
+ const selected=selection[0]?.value||document.querySelector('#select-variant-picker-listbox input:checked')?.value;
+ const key=bikeComponentsVariantKey(selected)||new URL(location.href).searchParams.get('variantKey'),products=[];
+ const visit=(value,group)=>{
+  if(!value||typeof value!=='object')return;
+  if(Array.isArray(value)){value.forEach(item=>visit(item,group));return;}
+  if([].concat(value['@type']||[]).includes('ProductGroup'))group=value;
+  if([].concat(value['@type']||[]).includes('Product')&&value.offers)products.push({product:value,group});
+  for(const item of Object.values(value))visit(item,group);
+ };
+ for(const script of document.querySelectorAll('script[type="application/ld+json"]')){try{visit(JSON.parse(script.textContent),null);}catch{}}
+ const chosen=key?products.filter(({product})=>String(product.sku)===key):products.length===1?products:[];
+ if(chosen.length!==1)return null;
+ const {product,group}=chosen[0],offers=[].concat(product.offers||[]),priced=offers.filter(o=>o.priceCurrency==='EUR'&&euro(o.price)!==null);
+ if(priced.length!==1)return null;
+ const offer=priced[0],price=euro(offer.price),status=String(offer.availability||'').split('/').pop();
+ const stock={InStock:'Auf Lager',OutOfStock:'Ausverkauft',SoldOut:'Ausverkauft',PreOrder:'Vorbestellung',BackOrder:'Nachbestellung',LimitedAvailability:'Begrenzt verfügbar'}[status]||'Lagerstatus nicht auslesbar';
+ const name=group?.name||product.name||fallback.name,url=new URL(location.href);if(key)url.searchParams.set('variantKey',key);
+ return {...fallback,name,ean:productEAN(product,offer),variant:[product.color||group?.color,...selection.map(s=>s.text)].filter(Boolean).join(' | ')||product.size||'',selection,price,priceKind:'exact',stock,url:url.href,source:'Produktseite'};
+}
+async function bikeComponentsModernVariants(fallback,requested,savedSelection=[],requestedEAN=''){
+ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const picker=()=>document.querySelector('#select-variant-picker');
+ const initial=picker();
+ if(!initial){const offer=bikeComponentsCurrentOffer(fallback);return {ready:!!offer,offers:offer&&variantMatches(offer,requested)&&(!requestedEAN||equivalentEANs(offer.ean,requestedEAN))?[offer]:[],inspectionComplete:!!offer};}
+ const options=()=>{const id=picker()?.getAttribute('aria-controls');return id?[...document.getElementById(id)?.querySelectorAll('[role="option"]')||[]]:[];};
+ const open=async()=>{if(picker()?.getAttribute('aria-expanded')!=='true')picker()?.click();for(let i=0;i<12&&!options().length;i++)await pause(100);};
+ await open();
+ const choices=options().map(node=>({value:node.querySelector('input[type="radio"]')?.value,text:(node.textContent||'').trim(),disabled:node.getAttribute('aria-disabled')==='true'})).filter(c=>c.value&&c.text&&!c.disabled);
+ const color=bikeComponentsCurrentOffer(fallback)?.variant||'';
+ const matching=choices.filter(c=>!requested||variantMatches({name:fallback.name,variant:color+' | '+c.text},requested));
+ const saved=savedChoice(matching,savedSelection.find(s=>s.kind==='option'),'text');
+ const ordered=saved?[saved,...matching.filter(c=>c!==saved)]:matching,rows=[];
+ for(const choice of ordered.slice(0,24)){
+  await open();const node=options().find(n=>n.querySelector('input[type="radio"]')?.value===choice.value);if(!node)continue;
+  const before=new URL(location.href).searchParams.get('variantKey'),wasSelected=node.getAttribute('aria-selected')==='true';
+  node.click();await pause(350);
+  let previous='',stable=0;
+  for(let attempt=0;attempt<20;attempt++){
+   const label=(picker()?.textContent||'').trim(),key=new URL(location.href).searchParams.get('variantKey');
+   const selection=[{kind:'option',id:'select-variant-picker',value:choice.value,text:choice.text}];
+   const offer=label===choice.text&&(wasSelected||key!==before||bikeComponentsVariantKey(choice.value))?bikeComponentsCurrentOffer(fallback,selection):null;
+   const signature=offer?JSON.stringify([offer.ean,offer.price,offer.stock,offer.url]):'';
+   stable=signature&&signature===previous?stable+1:0;previous=signature;
+   if(offer&&stable>=2){if(variantMatches(offer,requested)&&(!requestedEAN||equivalentEANs(offer.ean,requestedEAN)))rows.push(offer);break;}
+   await pause(150);
+  }
+  if(rows.some(row=>confirmedVariantEAN(row,requestedEAN,requested))||saved&&rows.length&&!requestedEAN)break;
+ }
+ return {ready:choices.length>0,offers:dedupe(rows),inspectionComplete:choices.length>0,limited:ordered.length>24};
+}

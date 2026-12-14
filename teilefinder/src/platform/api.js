@@ -19,7 +19,7 @@ function createNativePlatform(native){
   tabs:{get:id=>call(native.tabs,'get',id),getCurrent:()=>call(native.tabs,'getCurrent'),query:query=>call(native.tabs,'query',query),create:options=>call(native.tabs,'create',options),update:(id,options)=>call(native.tabs,'update',id,options),reload:id=>call(native.tabs,'reload',id),remove:id=>call(native.tabs,'remove',id),sendMessage:(id,data)=>call(native.tabs,'sendMessage',id,data),onRemoved:native.tabs?.onRemoved,onUpdated:native.tabs?.onUpdated},
   storage:{local:{get:key=>call(native.storage.local,'get',key),set:data=>call(native.storage.local,'set',data)},session:native.storage.session?{get:key=>call(native.storage.session,'get',key),set:data=>call(native.storage.session,'set',data)}:null},
   images:native.declarativeNetRequest?{setTabIds:ids=>{
-   const tabIds=[...new Set(ids)].sort((a,b)=>a-b),shops=['bike24.de','bike-discount.de','bike-components.de','r2-bike.com'];
+   const tabIds=[...new Set(ids)].sort((a,b)=>a-b),shops=['bike24.de','bike-discount.de','bike-components.de','bike-components.com','r2-bike.com'];
    const addRules=tabIds.length?[
     {id:840001,priority:1,action:{type:'block'},condition:{tabIds,resourceTypes:['image'],initiatorDomains:shops,excludedRequestDomains:['challenges.cloudflare.com']}},
     // Enforce img-src on the document itself too, independently of the image

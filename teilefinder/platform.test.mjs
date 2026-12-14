@@ -251,3 +251,15 @@ for(const kind of ['firefox','chrome'])test(`${kind} full wishlist batch starts 
  assert.equal(e.session.ownedShopTabs['1'].length,4);assert.equal(e.tabs.size,6);
  await registry.removed(1);
 });
+
+test('Bike-components domain migration preserves registered ownership and image blocking in both browsers',async()=>{
+ for(const family of ['firefox','chrome']){
+  const e=environment(family),registry=e.ctx.createTabRegistry(e.api);
+  e.tabs.set(11,{id:11,url:'https://www.bike-components.de/de/Brand/Model-p123/'});
+  assert.equal((await registry.register({type:'register-shop-tab',owner:1,tabId:11},e.sender)).registered,true);
+  e.tabs.set(11,{id:11,url:'https://www.bike-components.com/de-de/p/model-123?variantKey=456'});
+  for(const host of ['www.bike-components.de','www.bike-components.com'])assert.equal((await registry.lookup({type:'find-shop-tab',owner:1,host},e.sender)).tab.id,11);
+  assert.equal(registry.lookup({type:'find-shop-tab',owner:1,host:'bike-components.com.evil.example'},e.sender),undefined);
+  await registry.removed(1);assert.deepEqual(e.removed,[11]);
+ }
+});

@@ -26,3 +26,5 @@ Die Ausgabe liegt in `../outputs/`. Es gibt keinen notwendigen lokalen Web- oder
 ## Frühere Prototypen
 
 Die alten Website-, Framework- und lokalen Playwright-Dateien wurden entfernt. Ihre Historie und der letzte vollständige Quellstand stehen in der [Prototyp-Historie](../docs/PROTOTYPE-HISTORY.md). Die frühere zweite Paketinstallation ist nicht mehr erforderlich. Alle `*.test.mjs` einschließlich `extract.test.mjs` prüfen die aktuellen Erweiterungsquellen.
+
+Der bike-components-Adapter unterstützt die `.com`-Suchroute, aktuelle Produktkarten und den SKU-Bezug der neuen Variantenauswahl. `core/identifiers.js` hält die begrenzte `.de`-/`.com`-Shopidentität und den Produktnummernvergleich für alte Weiterleitungen. Gespeicherte URLs, Exporte und Preisverläufe dürfen beide Domains enthalten; andere Domains bleiben ausgeschlossen. Die Tab-Registry behandelt beide Hosts als denselben Shop.

@@ -1,3 +1,15 @@
+// Shop identity survives the bike-components domain migration; other hosts stay strict.
+function shopHost(value){const host=String(value||'').toLowerCase().replace(/^www\./,'');return host==='bike-components.de'?'bike-components.com':host;}
+function sameShopHost(a,b){return !!a&&!!b&&shopHost(a)===shopHost(b);}
+function sameShopProductUrl(a,b){
+ try{
+  const left=new URL(a),right=new URL(b);if(!sameShopHost(left.hostname,right.hostname))return false;
+  if(left.pathname===right.pathname)return true;
+  if(shopHost(left.hostname)!=='bike-components.com')return false;
+  const productId=path=>path.match(/-p(\d+)\/?$/i)?.[1]||path.match(/^\/[a-z]{2}-[a-z]{2}\/p\/[^/]+-(\d+)\/?$/i)?.[1];
+  const id=productId(left.pathname);return !!id&&id===productId(right.pathname);
+ }catch{return false;}
+}
 // GS1 GTIN identity: zero padding changes representation, not the product.
 // Keep original strings for display, shop queries and stored user input.
 function gtinKey(value){

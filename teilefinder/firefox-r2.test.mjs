@@ -143,7 +143,7 @@ test('Delayed Aero 111 product details are retried beyond the old two attempts',
  vm.runInNewContext(source,{platform,URL,console,clearTimeout,setTimeout:fastTimeout});
  await listener({type:'search',id:'aero-delayed',query:'Continental Aero 111',variant:'29 mm'},{url:home,tab:{id:99}});
  for(let i=0;i<60;i++)await new Promise(setImmediate);
- const result=messages.find(m=>m.type==='result'&&m.shop==='bike-components');assert.ok(result);assert.equal(result.offers.length,1);assert.equal(result.offers[0].ean,'4019238283907');assert.equal(details.get('https://www.bike-components.de/de/s/?keywords=Continental%20Aero%20111'),4);
+ const result=messages.find(m=>m.type==='result'&&m.shop==='bike-components');assert.ok(result);assert.equal(result.offers.length,1);assert.equal(result.offers[0].ean,'4019238283907');assert.equal(details.get('https://www.bike-components.com/de-de/search?filters%5Bterm%5D=Continental%20Aero%20111'),4);
 });
 
 test('BIKE24 inspects listing variants before opening details and retries ambiguous results with a discovered EAN',async()=>{
@@ -487,7 +487,7 @@ test('Ad hoc EAN fallback retries only empty shops by name and preserves success
 
 test('Generic model search finds differently named shop products and selects only the requested link count',async()=>{
  let listener;const messages=[],updates=[],tabs=new Map(),home='moz-extension://unit/home.html';
- const titles={'www.bike24.de':'Shimano XTR CN-M9100 Kette 12-fach - mit Quick Link - silver','www.bike-discount.de':'Shimano XTR CN-M9100 12-fach Kette mit Quick-Link','www.bike-components.de':'Shimano XTR / Dura-Ace Quick-Link Kette CN-M9100 12-fach','r2-bike.com':'SHIMANO XTR | Dura Ace Kette CN-M9100 12-fach | 116 Glieder'};
+ const titles={'www.bike24.de':'Shimano XTR CN-M9100 Kette 12-fach - mit Quick Link - silver','www.bike-discount.de':'Shimano XTR CN-M9100 12-fach Kette mit Quick-Link','www.bike-components.com':'Shimano XTR / Dura-Ace Quick-Link Kette CN-M9100 12-fach','r2-bike.com':'SHIMANO XTR | Dura Ace Kette CN-M9100 12-fach | 116 Glieder'};
  let ctx;
  const platform={browserAction:{onClicked:{addListener(){}}},runtime:{getURL:()=>home,onMessage:{addListener(fn){listener=fn;}},async sendMessage(data){messages.push(data);}},tabs:{async create({url}){const id=new URL(url).hostname;tabs.set(id,url);return {id,url};},async update(id,{url}){updates.push(url);tabs.set(id,url);return {id,url};},async get(id){return {id,url:tabs.get(id)};},async sendMessage(id,data){
   const name=titles[data.host],offer={name,url:'https://'+data.host+'/product',price:40,priceKind:'from',stock:'Lagerstatus nicht auslesbar',variant:'Ausführung im Shop prüfen'};

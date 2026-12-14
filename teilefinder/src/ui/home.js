@@ -122,8 +122,8 @@ platform.runtime.onMessage.addListener(d=>{
  if(d.target!==currentTab||d.id!==id||!names.includes(d.shop))return;
  const previous=state.get(d.shop);if(d.type==='status')state.set(d.shop,{...previous,message:d.message});
  if(['result','partial-result'].includes(d.type)){
-  const offers=(d.offers||[]).filter(o=>{try{const u=new URL(o.url),search=new URL(d.url);return u.protocol==='https:'&&u.hostname.replace(/^www\./,'')===search.hostname.replace(/^www\./,'')&&typeof o.name==='string'&&Number.isFinite(o.price)&&o.price>0;}catch{return false;}});
-  const suggestions=(d.suggestions||[]).filter(o=>{try{return new URL(o.url).protocol==='https:'&&new URL(o.url).hostname.replace(/^www\./,'')===new URL(d.url).hostname.replace(/^www\./,'')&&typeof o.name==='string';}catch{return false;}});
+  const offers=(d.offers||[]).filter(o=>{try{const u=new URL(o.url),search=new URL(d.url);return u.protocol==='https:'&&sameShopHost(u.hostname,search.hostname)&&typeof o.name==='string'&&Number.isFinite(o.price)&&o.price>0;}catch{return false;}});
+  const suggestions=(d.suggestions||[]).filter(o=>{try{return new URL(o.url).protocol==='https:'&&sameShopHost(new URL(o.url).hostname,new URL(d.url).hostname)&&typeof o.name==='string';}catch{return false;}});
   const requestedEAN=validEAN(d.query);const previousOffers=(previous?.offers||[]).filter(o=>!requestedEAN||equivalentEANs(o.ean,requestedEAN));
   const kept=!offers.length&&previousOffers.length;
   state.set(d.shop,{...((kept?previous?.matchMode:d.matchMode)==='name-fallback'?{matchMode:'name-fallback'}:{}),comparisonMode:d.comparisonMode==='cheapest'||kept&&previous?.comparisonMode==='cheapest'?'cheapest':'',queriedEAN:validEAN(d.query),offers:uniqueOffers(kept?previousOffers:offers),stale:!!kept,suggestions,variantAlternatives:!!d.variantAlternatives,url:d.url,message:kept?'Vorherige Ergebnisse · aktuell nicht bestätigt. '+(d.message||''):d.message,checkedAt:kept?previous.checkedAt:new Date().toISOString(),checked:true,done:d.type==='result'});
@@ -328,7 +328,7 @@ function resetWishlistBatchDeadline(batch){
  clearTimeout(searchDeadline);searchDeadline=setTimeout(()=>{if(wishlistBatch===batch){stopCurrentSearch();document.querySelector('#status').textContent='Zeitlimit überschritten · vorhandene Ergebnisse bleiben erhalten.';}},120000);
 }
 function batchShopResult(data,previous){
- const safe=offer=>{try{return new URL(offer.url).protocol==='https:'&&new URL(offer.url).hostname.replace(/^www\./,'')===new URL(data.url).hostname.replace(/^www\./,'')&&typeof offer.name==='string';}catch{return false;}};
+ const safe=offer=>{try{return new URL(offer.url).protocol==='https:'&&sameShopHost(new URL(offer.url).hostname,new URL(data.url).hostname)&&typeof offer.name==='string';}catch{return false;}};
  const offers=(data.offers||[]).filter(o=>safe(o)&&Number.isFinite(o.price)&&o.price>0),ean=validEAN(data.query),old=(previous?.offers||[]).filter(o=>!ean||equivalentEANs(o.ean,ean)),kept=!offers.length&&old.length;
  return {name:data.shop,...((kept?previous?.matchMode:data.matchMode)==='name-fallback'?{matchMode:'name-fallback'}:{}),comparisonMode:data.comparisonMode==='cheapest'||kept&&previous?.comparisonMode==='cheapest'?'cheapest':'',queriedEAN:ean,offers:uniqueOffers(kept?old:offers),stale:!!kept,suggestions:(data.suggestions||[]).filter(safe),variantAlternatives:!!data.variantAlternatives,url:data.url,message:kept?'Vorherige Ergebnisse · aktuell nicht bestätigt. '+(data.message||''):data.message,checkedAt:kept?previous.checkedAt:new Date().toISOString(),checked:true,done:data.type==='result'};
 }

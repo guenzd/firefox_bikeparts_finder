@@ -38,7 +38,7 @@ Die angesprochenen Shops sind:
 
 - [BIKE24](https://www.bike24.de/)
 - [Bike-Discount](https://www.bike-discount.de/)
-- [bike-components](https://www.bike-components.de/)
+- [bike-components](https://www.bike-components.com/)
 - [r2-bike](https://r2-bike.com/)
 
 Die Shop-Aufrufe erfolgen über HTTPS. Dabei erhalten die Shops die üblichen Verbindungsdaten, insbesondere deine IP-Adresse, Browserinformationen sowie die aufgerufene URL und darin enthaltene Suchparameter. Der Browser kann vorhandene Shop-Cookies und Anmeldesitzungen verwenden. Shopseiten können eigene Dienstleister und Inhalte einbinden, beispielsweise für Sicherheitsprüfungen. Für deren Verarbeitung gelten die jeweiligen Datenschutzerklärungen der Shops und ihrer Dienstleister.

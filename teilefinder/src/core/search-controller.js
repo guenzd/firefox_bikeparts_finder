@@ -56,8 +56,8 @@ async function shopTab(source,shop,url,active=false){
  if(existing!==undefined){
   try{
    const tab=await searchPlatform.tabs.get(existing);if(!current())throw Error('Shop-Tabs geschlossen');
-   const host=new URL(tab.pendingUrl||tab.url).hostname.replace(/^www\./,"");
-   if(host===shop.host.replace(/^www\./,"")){const previousUrl=tab.url;const updated=await searchPlatform.tabs.update(existing,{url,active});await reloadHashNavigation(existing,previousUrl,url);return {...updated,previousUrl};}
+   const host=tab.pendingUrl||tab.url?new URL(tab.pendingUrl||tab.url).hostname:'';
+   if(!host||sameShopHost(host,shop.host)){const previousUrl=tab.url;const updated=await searchPlatform.tabs.update(existing,{url,active});await reloadHashNavigation(existing,previousUrl,url);return {...updated,previousUrl};}
   }catch{}
   if(!current())throw Error('Shop-Tabs geschlossen');shopTabs.delete(key);
  }
@@ -154,7 +154,7 @@ function listingVariantConflict(offer,requested){
 }
 let productCacheWrites=Promise.resolve();
 function productCacheKey(job){return job.knownEAN||validEAN(job.query)?'ean:'+(job.knownEAN||validEAN(job.query)):'name:'+job.query.toLowerCase().replace(/\s+/g,' ').trim()+'|'+job.variant.toLowerCase();}
-function trustedProductHints(rows,shop){return (Array.isArray(rows)?rows:[]).filter(o=>{try{const u=new URL(o.url);return u.protocol==='https:'&&u.hostname.replace(/^www\./,'')===shop.host.replace(/^www\./,'')&&typeof o.name==='string';}catch{return false;}}).map(o=>({...o,url:cleanShopUrl(o.url)}));}
+function trustedProductHints(rows,shop){return (Array.isArray(rows)?rows:[]).filter(o=>{try{const u=new URL(o.url);return u.protocol==='https:'&&sameShopHost(u.hostname,shop.host)&&typeof o.name==='string';}catch{return false;}}).map(o=>({...o,url:cleanShopUrl(o.url)}));}
 async function loadProductHints(job){
  if(!searchPlatform.storage?.local)return;
  try{await boundedOperation(productCacheWrites,1500);const data=await boundedOperation(searchPlatform.storage.local.get('productUrlCache'),1500);const identifier=job.knownEAN||validEAN(job.query),keys=identifier?eanRepresentations(identifier).map(ean=>'ean:'+ean):[productCacheKey(job)],saved=keys.map(key=>data.productUrlCache?.[key]).filter(Boolean);
@@ -264,7 +264,7 @@ async function runShop(job,shop,searchQuery=job.query,modelNavigation=''){
  const send=async data=>{if(!jobActive(job))return;if(modelNavigation)data={...data,offers:(data.offers||[]).filter(o=>modelNameMatches(o.name||'',searchQuery))};const requestedEAN=validEAN(searchQuery);if(requestedEAN){data={...data,offers:narrowEANResults((data.offers||[]).filter(o=>equivalentEANs(o.ean,requestedEAN)),job.nameQuery),suggestions:[]};
   if(data.type==='result'&&!data.offers.length&&tab&&jobActive(job)){
    const known=job.knownShops.find(s=>s.name===shop.name);
-   const candidates=(Array.isArray(known?.offers)?known.offers:[]).filter(o=>{try{const u=new URL(o.url);return !job.checkedKnownUrls?.has(cleanShopUrl(o.url))&&!exceedsSearchBudget(o,job)&&equivalentEANs(o.ean,requestedEAN)&&u.protocol==='https:'&&u.hostname.replace(/^www\./,'')===shop.host.replace(/^www\./,'');}catch{return false;}}).slice(0,3);
+   const candidates=(Array.isArray(known?.offers)?known.offers:[]).filter(o=>{try{const u=new URL(o.url);return !job.checkedKnownUrls?.has(cleanShopUrl(o.url))&&!exceedsSearchBudget(o,job)&&equivalentEANs(o.ean,requestedEAN)&&u.protocol==='https:'&&sameShopHost(u.hostname,shop.host);}catch{return false;}}).slice(0,3);
    for(const offer of candidates){
     if(!jobActive(job))return;
     try{await navigateShop(job,shop,tab.id,offer.url);
