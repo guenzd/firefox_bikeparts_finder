@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-const uiContext=values=>{const ctx=vm.createContext({searchRunning:false,checkingList:false,activeWishlistId:'',wishlistBatch:null,queueResultRender:()=>ctx.render(),isWishlistItemActive:id=>ctx.checkingList&&ctx.activeWishlistId===id,wishlist:[],wishlistDisplayItems:()=>ctx.wishlist,...values});vm.runInContext(readSource('identifiers.js')+readSource('wishlist.js').split('function priceRangeText')[0],ctx);return ctx;};
+const uiContext=values=>{const ctx=vm.createContext({searchRunning:false,checkingList:false,activeWishlistId:'',wishlistBatch:null,queueResultRender:()=>ctx.render(),isWishlistItemActive:id=>ctx.checkingList&&ctx.activeWishlistId===id,wishlist:[],wishlistDisplayItems:()=>ctx.wishlist,wishlistResultItems:()=>ctx.wishlist,...values});vm.runInContext(readSource('identifiers.js')+readSource('wishlist.js').split('function priceRangeText')[0],ctx);return ctx;};
 const home=readSource('home.js');
 const code=home.slice(home.indexOf('function suggestionRow('),home.indexOf('function eanRow('));
 test('Accepting a wishlist suggestion saves the name and immediately rechecks only that article, retaining EAN and filters',async()=>{
@@ -189,12 +189,12 @@ test('Wishlist button fill follows completed shops and items, never regresses, a
  const attrs={},style={},classes=new Set();const button={classList:{toggle(name,on){on?classes.add(name):classes.delete(name);}},style:{setProperty(k,v){style[k]=v;},removeProperty(k){delete style[k];}},setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];}};
  const ctx=uiContext({wishlistProgress:{completed:0,total:2,percent:0},document:{querySelector:()=>button}});
  vm.runInContext(home.slice(home.indexOf('function updateWishlistProgress('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
- ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'0%');assert.equal(button.textContent,'0 / 2 geprüft');assert.ok(classes.has('is-checking'));
+ ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'0%');assert.equal(button.textContent,'Prüfe 0 %');assert.ok(classes.has('is-checking'));
  ctx.updateWishlistProgress(2);assert.equal(style['--wishlist-progress'],'25%');assert.match(attrs['aria-label'],/25 Prozent.*Stoppen/);
  ctx.updateWishlistProgress(1);assert.equal(style['--wishlist-progress'],'25%');
- ctx.wishlistProgress.completed=1;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'50%');assert.equal(button.textContent,'1 / 2 geprüft');
+ ctx.wishlistProgress.completed=1;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'50%');assert.equal(button.textContent,'Prüfe 50 %');
  ctx.updateWishlistProgress(4);assert.equal(style['--wishlist-progress'],'99%');
- ctx.wishlistProgress.completed=2;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'100%');assert.equal(button.textContent,'2 / 2 geprüft');
+ ctx.wishlistProgress.completed=2;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'100%');assert.equal(button.textContent,'Prüfe 100 %');
  ctx.wishlistProgress=null;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],undefined);assert.equal(attrs['aria-label'],undefined);assert.equal(button.textContent,'Wunschliste prüfen');assert.ok(!classes.has('is-checking'));
 });
 
@@ -337,13 +337,13 @@ test('Wishlist highlights one actually active article, not an earlier item waiti
  ctx.checkingList=false;assert.deepEqual(highlighted(),[]);
 });
 
-test('Batch progress counts finished articles explicitly and cannot reach 100 before finalisation',()=>{
+test('Batch progress text and fill share one percentage and cannot reach 100 before finalisation',()=>{
  const button={classList:{toggle(){}},style:{setProperty(){},removeProperty(){}},setAttribute(){},removeAttribute(){}},status={};
- const ctx=uiContext({wishlistProgress:{completed:0,total:13,percent:0,checkedShops:0},document:{querySelector:s=>s==='#status'?status:button}});
+ const ctx=uiContext({names:['A','B','C','D'],wishlistProgress:{completed:0,total:13,percent:0,checkedShops:0},document:{querySelector:s=>s==='#status'?status:button}});
  vm.runInContext(home.slice(home.indexOf('function updateWishlistProgress('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
  const batch={finished:new Set(['two','three','four']),states:new Map(Array.from({length:13},(_,i)=>[String(i),new Map(['A','B','C','D'].map(shop=>[shop,{done:true}]))]))};
- ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'3 / 13 geprüft');assert.equal(status.textContent,'3 / 13 Artikel geprüft');assert.equal(ctx.wishlistProgress.percent,99);
- batch.finished=new Set(batch.states.keys());ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'13 / 13 geprüft');assert.equal(ctx.wishlistProgress.percent,100);
+ ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'Prüfe 99 %');assert.equal(status.textContent,'Prüfe 99 %');assert.equal(ctx.wishlistProgress.percent,99);
+ batch.finished=new Set(batch.states.keys());ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'Prüfe 100 %');assert.equal(ctx.wishlistProgress.percent,100);
  ctx.wishlistProgress={completed:0,total:1,percent:0,single:true};ctx.updateWishlistProgress(2);assert.equal(button.textContent,'2 / 4 Shops…');assert.equal(ctx.wishlistProgress.percent,50);
 });
 
@@ -380,4 +380,52 @@ test('Batch activity advances before slow wishlist and history writes, including
  releaseHistory();await pending;await batch.writes;assert.equal(saves,1);assert.equal(histories,1);assert.ok(batch.done.has('one'));
  await send('batch-item-done','two',{id:'batch:two'});assert.equal(ctx.isWishlistItemActive('two'),false);assert.deepEqual(highlights.at(-1),[]);
  clearTimeout(ctx.searchDeadline);
+});
+
+
+test('Completed shop lanes advance percentage before any article finishes, and retries cannot regress or double-count it',()=>{
+ const style={},button={classList:{toggle(){}},style:{setProperty(k,v){style[k]=v;},removeProperty(){}},setAttribute(){},removeAttribute(){}},status={};
+ const names=['BIKE24','Bike-Discount','bike-components','r2-bike'];
+ const batch={id:'batch',states:new Map(Array.from({length:16},(_,i)=>[String(i),new Map(names.map(name=>[name,{done:false}]))])),active:new Map(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
+ const ctx=uiContext({URL,Date,names,currentTab:1,wishlistBatch:batch,wishlistProgress:{completed:0,total:16,percent:0,checkedShops:0},stopRequested:false,searchDeadline:undefined,setTimeout:()=>0,clearTimeout(){},syncWishlistActivity(){},queueResultRender(){},document:{querySelector:s=>s==='#status'?status:button}});
+ vm.runInContext(home.slice(home.indexOf('function updateWishlistProgress('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
+ const send=(shop,active)=>ctx.handleWishlistBatchMessage({type:'batch-shop-active',itemId:'0',shop,active,target:1,batchId:'batch'});
+ ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'Prüfe 0 %');
+ send(names[0],true);send(names[0],false);send(names[1],true);send(names[1],false);send(names[2],true);send(names[2],false);
+ assert.equal(batch.finished.size,0);assert.equal(ctx.wishlistProgress.checkedShops,3);assert.equal(button.textContent,'Prüfe 5 %');assert.equal(status.textContent,button.textContent);assert.equal(style['--wishlist-progress'],'5%');
+ send(names[0],true);assert.equal(ctx.wishlistProgress.checkedShops,3);send(names[0],false);send(names[0],false);assert.equal(ctx.wishlistProgress.checkedShops,3);assert.equal(style['--wishlist-progress'],'5%');
+ // Final result delivery for an already counted lane is the same unit of work.
+ batch.states.get('0').get(names[0]).done=true;ctx.updateWishlistBatchProgress(batch);assert.equal(ctx.wishlistProgress.checkedShops,3);
+ for(const [item,states] of batch.states)for(const name of states.keys())batch.checked.add(JSON.stringify([item,name]));
+ ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'Prüfe 99 %');assert.equal(style['--wishlist-progress'],'99%');assert.equal(status.textContent,button.textContent);
+ batch.finished=new Set(batch.states.keys());ctx.updateWishlistBatchProgress(batch);assert.equal(button.textContent,'Prüfe 100 %');assert.equal(style['--wishlist-progress'],'100%');
+});
+
+
+test('Wishlist overview shows a fresh shop timestamp before article completion without rewriting stored or stale results',()=>{
+ const old='2026-11-28T08:00:00Z',fresh='2026-12-14T20:00:00Z';
+ const offer=price=>({name:'Generic part',variant:'black',price,priceKind:'exact',stock:'Auf Lager',url:'https://example.org/product'});
+ const saved={id:'one',query:'Generic part',variant:'black',checkedAt:old,shops:[{name:'BIKE24',checkedAt:old,offers:[offer(20)]},{name:'Bike-Discount',checkedAt:old,offers:[offer(30)]}]};
+ const live=new Map(saved.shops.map(shop=>[shop.name,{...shop,done:false,checked:false}]));
+ live.set('BIKE24',{name:'BIKE24',checkedAt:fresh,offers:[offer(21)],checked:true,done:false});
+ const make=(tag,text)=>({tag,text,dataset:{},children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},setAttribute(){},addEventListener(){}}),root=make('div');
+ const ctx=uiContext({Date,names:['BIKE24','Bike-Discount'],wishlist:[saved],checkingList:true,wishlistBatch:{states:new Map([['one',live]])},el:make,document:{querySelector:()=>root,createTextNode:text=>make('text',text)},money:String,wishlistEditButton:()=>make('button'),wishlistRowActions:()=>make('div'),appendWishlistEditor(){},copyListButton:()=>make('button'),resultLinkActions:()=>make('div'),appendTableHead:(table,row)=>table.append(row),isWishlistItemActive:()=>false});
+ vm.runInContext(readSource('variant-match.js')+readSource('wishlist.js'),ctx);
+ vm.runInContext(home.slice(home.indexOf('function wishlistResultItems('),home.indexOf('function queueResultRender(')),ctx);
+ vm.runInContext(home.slice(home.indexOf('function renderTotal('),home.indexOf("document.querySelector('#add-wish').addEventListener")),ctx);
+ ctx.renderTotal();const texts=node=>[node.text,...node.children.flatMap(texts)];
+ assert.ok(texts(root).includes(new Date(fresh).toLocaleString('de-DE')));assert.ok(texts(root).includes('21'));
+ assert.equal(saved.checkedAt,old);assert.equal(saved.shops[0].checkedAt,old);assert.equal(saved.shops[0].offers[0].price,20);
+ // An older winning offer must retain its actual date rather than borrowing a different shop's new timestamp.
+ live.set('Bike-Discount',{name:'Bike-Discount',checkedAt:old,offers:[offer(10)],done:false});ctx.renderTotal();assert.ok(texts(root).includes(new Date(old).toLocaleString('de-DE')));
+ live.set('BIKE24',{name:'BIKE24',checkedAt:old,offers:[offer(20)],stale:true,checked:true});
+ assert.equal(ctx.wishlistResultItems()[0].shops[0].checkedAt,old);
+ ctx.wishlistBatch=null;ctx.activeWishlistId='';assert.equal(ctx.wishlistResultItems()[0],saved);
+});
+
+test('Throttled result rendering refreshes the overview and shop lists together',()=>{
+ let callback,renders=0,totals=0;
+ const ctx=uiContext({resultRenderTimer:undefined,setTimeout:fn=>{callback=fn;return 1;},render(){renders++;},renderTotal(){totals++;}});
+ vm.runInContext(home.slice(home.indexOf('function queueResultRender('),home.indexOf('function isWishlistItemActive(')),ctx);
+ ctx.queueResultRender();ctx.queueResultRender();callback();assert.equal(renders,1);assert.equal(totals,1);
 });

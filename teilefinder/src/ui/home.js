@@ -12,7 +12,16 @@ function wishlistDisplayItems(){
  const rank=new Map(wishlistSortOrder.map((id,index)=>[id,index]));
  return wishlist.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
 }
-function queueResultRender(){if(resultRenderTimer===undefined)resultRenderTimer=setTimeout(()=>{resultRenderTimer=undefined;render();},50);}
+function wishlistResultItems(){
+ return wishlistDisplayItems().map(item=>{
+  const live=wishlistBatch?.states.get(item.id)||(checkingList&&item.id===activeWishlistId?state:null);
+  if(!live)return item;
+  const shops=names.map(name=>({name,...(live.get(name)||(item.shops||[]).find(shop=>shop.name===name)||{})}));
+  const checkedAt=shops.filter(shop=>!shop.stale).reduce((at,shop)=>Number.isFinite(Date.parse(shop.checkedAt))&&(!at||Date.parse(shop.checkedAt)>Date.parse(at))?shop.checkedAt:at,item.checkedAt||null);
+  return {...item,shops,checkedAt};
+ });
+}
+function queueResultRender(){if(resultRenderTimer===undefined)resultRenderTimer=setTimeout(()=>{resultRenderTimer=undefined;renderTotal();render();},50);}
 function isWishlistItemActive(itemId){
  if(!checkingList)return false;
  if(!wishlistBatch)return activeWishlistId===itemId;
@@ -74,7 +83,7 @@ function render(){
  }
 }
 function renderWishlistDetails(root){
- const ordered=wishlistDisplayItems(),detailItems=wishlistBatch?ordered.map(item=>({...item,shops:[...(wishlistBatch.states.get(item.id)?.values()||item.shops||[])]})):ordered;
+ const detailItems=wishlistResultItems();
  const displayedItems=detailItems.map(item=>({...item,shops:names.map(name=>({name,...((checkingList&&item.id===activeWishlistId?state.get(name):null)||(item.shops||[]).find(shop=>shop.name===name)||{})}))}));
  const hideEANs=new Map(displayedItems.map(item=>[item.id,allShopsHaveDisplayedOffers(item.shops,item)]));
  const bestOffers=new Map(cheapestWishlist(displayedItems).rows.map(row=>[row.item.id,row.best]));
@@ -262,7 +271,7 @@ function eanRow(value,itemId=activeWishlistId){
 }
 function renderTotal(){
  const root=document.querySelector('#wishlist-total');root.replaceChildren();if(!wishlist.length){root.append(el('p','Noch keine Artikel gespeichert.'));return;}
- const summary=cheapestWishlist(wishlistDisplayItems()),box=el('div');box.className='total';
+ const summary=cheapestWishlist(wishlistResultItems()),box=el('div');box.className='total';
  const heading=el('div');heading.className='total-heading';heading.append(el('strong',(summary.complete?'Günstigster Gesamtpreis: ':'Teilsumme: ')+money(summary.total)),el('small',summary.complete?wishlist.length+' Artikel lieferbar':summary.missing+' Artikel ohne lieferbares Angebot im Preisbereich'));heading.append(copyListButton(summary.rows.flatMap(({best})=>best?[best]:[])));box.append(heading);
  const wrap=el('div');wrap.className='table-wrap';const table=el('table');table.className='total-results';table.setAttribute('aria-label','Günstigste lieferbare Angebote');
  const head=el('tr');['Artikel / Variante','Günstigster Shop','Preis','Lagerstatus / Stand','Link','Aktionen'].forEach(text=>head.append(el('th',text)));appendTableHead(table,head);
@@ -276,7 +285,8 @@ function renderTotal(){
   if(best){const shopLink=el('a',best.shop);shopLink.className='wishlist-shop-jump';shopLink.href='#wishlist-shop-'+names.indexOf(best.shop);shopLink.title='Zur Liste von '+best.shop;shop.append(shopLink);price.textContent=money(best.price);const badge=el('span','Lieferbar '+availableShops+'/4');badge.className='stock-available';stock.append(badge);links.append(resultLinkActions('Öffnen',best.url));}
   else{shop.textContent='—';price.textContent='—';const badge=el('span',missingMessage);if(missingMessage==='Nicht lieferbar')badge.className='stock-unavailable';stock.append(badge);}
   const history=el('button',price.textContent);history.type='button';history.className='price-history-trigger';history.title='Preisverlauf';history.setAttribute('aria-label','Preisverlauf für '+item.query);history.addEventListener('click',()=>showPriceHistory(item));price.replaceChildren(history);
-  if(item.checkedAt)stock.append(el('small',new Date(item.checkedAt).toLocaleString('de-DE')));
+  const checkedAt=best?(item.shops||[]).find(shop=>shop.name===best.shop)?.checkedAt||item.checkedAt:item.checkedAt;
+  if(checkedAt)stock.append(el('small',new Date(checkedAt).toLocaleString('de-DE')));
   const actions=el('td');actions.className='wishlist-actions-cell';actions.append(wishlistRowActions(item));row.append(product,shop,price,stock,links,actions);table.append(row);appendWishlistEditor(table,item);
   for(const oldShop of (item.shops||[]).filter(s=>s.stale))for(const offer of oldShop.offers||[])previous.push({item,shop:oldShop,offer});
   if(!hasMatchingOffer){const suggestions=priceFilteredSuggestions([...new Map((item.shops||[]).flatMap(s=>s.suggestions||[]).map(s=>[s.url,s])).values()],item).slice(0,5);if(suggestions.length){row.classList.add('has-suggestions');const extra=el('tr'),cell=el('td'),details=el('details');extra.className='wishlist-suggestions';cell.colSpan=6;details.append(el('summary','Ähnliche Produkte ('+suggestions.length+')'));suggestions.forEach(s=>details.append(suggestionRow(s,item)));cell.append(details);extra.append(cell);table.append(extra);}}
@@ -321,7 +331,7 @@ function updateWishlistProgress(shopsDone=0){
  const limit=wishlistProgress.single||completed===total?100:99;
  wishlistProgress.percent=Math.min(limit,Math.max(wishlistProgress.percent,completed===total?100:Math.round(fraction*100)));
  button.style.setProperty('--wishlist-progress',wishlistProgress.percent+'%');
- button.textContent=wishlistProgress.single?Math.min(4,Math.max(0,shopsDone))+' / 4 Shops…':completed+' / '+total+' geprüft';
+ button.textContent=wishlistProgress.single?Math.min(4,Math.max(0,shopsDone))+' / 4 Shops…':'Prüfe '+wishlistProgress.percent+' %';
  button.setAttribute('aria-label','Wunschliste prüfen: '+wishlistProgress.percent+' Prozent abgeschlossen. Klicken zum Stoppen.');
 }
 function resetWishlistBatchDeadline(batch){
@@ -333,10 +343,14 @@ function batchShopResult(data,previous){
  return {name:data.shop,...((kept?previous?.matchMode:data.matchMode)==='name-fallback'?{matchMode:'name-fallback'}:{}),comparisonMode:data.comparisonMode==='cheapest'||kept&&previous?.comparisonMode==='cheapest'?'cheapest':'',queriedEAN:ean,offers:uniqueOffers(kept?old:offers),stale:!!kept,suggestions:(data.suggestions||[]).filter(safe),variantAlternatives:!!data.variantAlternatives,url:data.url,message:kept?'Vorherige Ergebnisse · aktuell nicht bestätigt. '+(data.message||''):data.message,checkedAt:kept?previous.checkedAt:new Date().toISOString(),checked:true,done:data.type==='result'};
 }
 function updateWishlistBatchProgress(batch){
+ // A shop lane can finish well before its article's cross-shop reconciliation.
+ // Count each attempted article/shop pair once, including retries and errors.
+ batch.checked ||= new Set();
+ for(const [itemId,states] of batch.states)for(const [shop,state] of states)if(state.done)batch.checked.add(JSON.stringify([itemId,shop]));
  wishlistProgress.completed=batch.finished.size;
- wishlistProgress.checkedShops=[...batch.states.values()].reduce((count,states)=>count+[...states.values()].filter(s=>s.done).length,0);
+ wishlistProgress.checkedShops=Math.max(batch.checked.size,batch.finished.size*names.length);
  updateWishlistProgress();
- document.querySelector('#status').textContent=batch.finished.size+' / '+batch.states.size+' Artikel geprüft';
+ document.querySelector('#status').textContent='Prüfe '+wishlistProgress.percent+' %';
 }
 function handleWishlistBatchMessage(data){
  const batch=wishlistBatch;if(!batch||data.target!==currentTab||data.batchId!==batch.id||stopRequested)return;
@@ -357,7 +371,7 @@ function handleWishlistBatchMessage(data){
  const previous=states.get(data.shop);
  if(data.type==='batch-shop-active'){
   if(data.active){batch.active.set(data.shop,data.itemId);states.set(data.shop,{...previous,done:false,checked:false,message:'Produktseite wird geprüft…'});}
-  else if(batch.active.get(data.shop)===data.itemId)batch.active.delete(data.shop);
+  else if(batch.active.get(data.shop)===data.itemId){batch.active.delete(data.shop);(batch.checked ||= new Set()).add(JSON.stringify([data.itemId,data.shop]));}
   syncWishlistActivity();
  }else if(data.type==='status')states.set(data.shop,{...previous,message:data.message});
  else if(['result','partial-result'].includes(data.type))states.set(data.shop,batchShopResult(data,previous));
@@ -366,9 +380,9 @@ function handleWishlistBatchMessage(data){
 async function checkWishlistBatch(){
  if(checkingList||searchRunning||!wishlist.length)return;
  checkingList=true;stopRequested=false;activeWishlistId='';wishlistDetails=true;wishlistEditor=null;
- const batch={id:crypto.randomUUID(),states:new Map(wishlist.map(item=>[item.id,new Map(names.map(name=>[name,{name,...(item.shops||[]).find(shop=>shop.name===name),done:false,checked:false}]))])),active:new Map(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
+ const batch={id:crypto.randomUUID(),states:new Map(wishlist.map(item=>[item.id,new Map(names.map(name=>[name,{name,...(item.shops||[]).find(shop=>shop.name===name),done:false,checked:false}]))])),active:new Map(),checked:new Set(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
  wishlistBatch=batch;id=batch.id;wishlistProgress={completed:0,total:wishlist.length,percent:0,checkedShops:0};
- const finished=new Promise(resolve=>{batch.resolve=resolve;});setWishlistCollapsed(false);setSearchRunning(true);updateWishlistProgress();renderWishlist();resetWishlistBatchDeadline(batch);
+ const finished=new Promise(resolve=>{batch.resolve=resolve;});setWishlistCollapsed(false);setSearchRunning(true);updateWishlistBatchProgress(batch);renderWishlist();resetWishlistBatchDeadline(batch);
  try{
   const accepted=await platform.runtime.sendMessage({type:'wishlist-search',id:batch.id,items:wishlist.map(item=>({itemId:item.id,query:item.query,ean:item.ean,variant:item.variant||'',useEAN:item.useEAN!==false,minPrice:item.minPrice,maxPrice:item.maxPrice,knownShops:knownSearchShops(item.shops||[],wishlist,item.ean)}))});
   if(!accepted?.accepted)throw Error('Prüfung konnte nicht gestartet werden.');await finished;await batch.writes;if(batch.error)throw Error('Prüfung fehlgeschlagen.');
@@ -481,13 +495,13 @@ function appendSuggestions(root,all,range,item,variantAlternatives){
 }
 
 function showWishlistPrices(itemId,trigger){
- const item=wishlist.find(row=>row.id===itemId);if(!item)return;
+ const items=wishlistResultItems(),item=items.find(row=>row.id===itemId);if(!item)return;
  const dialog=el('dialog');dialog.className='price-history-dialog item-prices-dialog';
  const heading=el('div');heading.className='shop-heading';const title=el('h2',item.query);title.id='item-prices-title';dialog.setAttribute('aria-labelledby',title.id);
  const close=dialogCloseButton(dialog);heading.append(title,close);dialog.append(heading);
  const meta=[item.variant?'Gewünscht: '+item.variant:'Alle Varianten',item.ean?'EAN: '+item.ean:'',priceRangeText(item)?'Preis €: '+priceRangeText(item):''].filter(Boolean),info=el('div');info.className='item-prices-info';info.append(el('span',meta.join(' · ')));dialog.append(info);
  const table=el('table'),head=el('tr');table.setAttribute('aria-label','Shoppreise für '+item.query);['Shop / Variante','Preis','Lagerstatus','Aktionen'].forEach(label=>head.append(el('th',label)));appendTableHead(table,head);
- const entries=names.flatMap(name=>wishlistShopEntries(wishlist,name,checkingList?activeWishlistId:'',state).filter(entry=>entry.item.id===itemId));
+ const entries=names.flatMap(name=>wishlistShopEntries(items,name,checkingList?activeWishlistId:'',state).filter(entry=>entry.item.id===itemId));
  const offers=wishlistPriceRows(entries,item),times=priceResultsTimes(offers,item.checkedAt);
  if(times.length){const updated=el('span','Stand: '+times.map(time=>new Date(time).toLocaleString('de-DE')).join(' – '));updated.className='item-prices-updated';info.append(updated);}
  for(const {shop,offer} of offers){
