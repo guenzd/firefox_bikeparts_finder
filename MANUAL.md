@@ -65,9 +65,11 @@ BIKE24 liest die GTIN unter „Datenblatt“, r2-bike bei Bedarf über „mehr l
 
 Die wiederholten EAN-Zeilen in Ergebnissen werden ausgeblendet, sobald für den Artikel in allen vier Shop-Listen passende Angebote im Preis-/Variantenfilter angezeigt werden. Eine neue Suche ist dafür nicht erforderlich; die EAN bleibt im Editor verfügbar.
 
-## Wunschliste
+## Einkaufsliste und Beobachten
 
-„Zur Wunschliste hinzufügen“ speichert die Vorgaben und startet die Prüfung. Liegt schon eine abgeschlossene passende Einzelteilsuche vor, werden deren Angebote samt ursprünglichem Stand übernommen, ohne neu zu suchen.
+Die zwei Reiter teilen deine Artikel in **Einkaufsliste** für geplante Käufe und **Beobachten** für spätere Anschaffungen. Bisherige Artikel bleiben in der Einkaufsliste. Ein Reiterwechsel zeigt die jeweilige Übersicht und ihre Shoplisten; die andere Liste bleibt lokal gespeichert.
+
+Der Button zum Hinzufügen nennt die aktive Liste. Er speichert die Vorgaben und startet die Prüfung. Liegt schon eine abgeschlossene passende Einzelteilsuche vor, werden deren Angebote samt ursprünglichem Stand übernommen, ohne neu zu suchen.
 
 Eingaben und günstigste Ergebnisse stehen in einer gemeinsamen Liste:
 
@@ -78,11 +80,12 @@ Eingaben und günstigste Ergebnisse stehen in einer gemeinsamen Liste:
 | Preis anklicken | Lokalen Preisverlauf öffnen |
 | Stift in der festen Spalte rechts im Artikelbereich | Name, EAN samt Schalter, Ausführung und Preisbereich unter der Zeile bearbeiten |
 | ↻ | Nur diesen Artikel aktualisieren |
+| Gegenläufige Pfeile neben ↻ | Artikel in die andere Liste verschieben; der Tooltip nennt das Ziel. Ergebnisse, Produktlinks und Preisverlauf bleiben erhalten |
 | × | Artikel aus der Wunschliste entfernen |
 
 Im Editor übernimmt „Speichern“ die Änderungen gemeinsam. „Abbrechen“ oder Escape verwirft sie. Eine reine Preisänderung erhält die Ergebnisse. Eine Namenskorrektur erhält die EAN; eine geänderte Variante entfernt die unverändert übernommene alte EAN, damit sie nicht die neue Ausführung festlegt.
 
-„Wunschliste prüfen“ nutzt pro Shop eine eigene Warteschlange. Innerhalb eines Shops laufen die Artikel nacheinander; unterschiedliche Shops können bereits verschiedene Artikel prüfen. Es bleibt bei einem Tab pro Shop. Bei der Gesamtprüfung zeigen Button und Statuszeile denselben Prozentwert. Jede abgeschlossene Shopprüfung für einen Artikel zählt einmal; erneute EAN-/Namensprüfungen erhöhen diesen Anteil nicht noch einmal. Die Anzeige markiert höchstens einen Artikel, der gerade in einem Shop geprüft wird. Sie bleibt bei diesem Artikel, solange dort eine Prüfung läuft; nur wartende Artikel werden nicht markiert. Das anschließende Speichern der Ergebnisse und des Preisverlaufs hält das Symbol nicht auf. Die Füllung erreicht 100 % erst, wenn alle Artikelprüfungen abgeschlossen sind. Die obere Übersicht übernimmt neue Shopresultate bereits während der Prüfung. Das Datum neben einem lieferbaren Bestangebot gehört zum angezeigten Shopangebot; noch nicht bestätigte ältere Angebote behalten ihren bisherigen Stand. Bei einer Einzelaktualisierung zeigt der obere Button den Fortschritt als 0/4 bis 4/4 Shops. Andere Aktionen, die dieselben Shop-Tabs benötigen, sind währenddessen gesperrt.
+„Beide Listen prüfen“ aktualisiert immer Einkaufsliste und Beobachten gemeinsam und nutzt pro Shop eine eigene Warteschlange. Die Reiter lassen sich während der Prüfung umschalten; der Fortschritt gilt für beide Listen. Innerhalb eines Shops laufen die Artikel nacheinander; unterschiedliche Shops können bereits verschiedene Artikel prüfen. Es bleibt bei einem Tab pro Shop. Bei der Gesamtprüfung zeigen Button und Statuszeile denselben Prozentwert. Jede abgeschlossene Shopprüfung für einen Artikel zählt einmal; erneute EAN-/Namensprüfungen erhöhen diesen Anteil nicht noch einmal. Die Anzeige markiert höchstens einen Artikel, der gerade in einem Shop geprüft wird. Sie bleibt bei diesem Artikel, solange dort eine Prüfung läuft; nur wartende Artikel werden nicht markiert. Das anschließende Speichern der Ergebnisse und des Preisverlaufs hält das Symbol nicht auf. Die Füllung erreicht 100 % erst, wenn alle Artikelprüfungen abgeschlossen sind. Die obere Übersicht übernimmt neue Shopresultate bereits während der Prüfung. Das Datum neben einem lieferbaren Bestangebot gehört zum angezeigten Shopangebot; noch nicht bestätigte ältere Angebote behalten ihren bisherigen Stand. Bei einer Einzelaktualisierung zeigt der obere Button den Fortschritt als 0/4 bis 4/4 Shops. Andere Aktionen, die dieselben Shop-Tabs benötigen, sind währenddessen gesperrt.
 
 Während der Prüfung ist die aktive Artikelzeile dezent grün hinterlegt; ihr Aktualisieren-Symbol dreht sich. Bei reduzierter Bewegung bleibt die Hervorhebung ohne Animation sichtbar. Ein Klick auf den laufenden Fortschritt stoppt die Suche. Bereits gelesene Ergebnisse bleiben erhalten. Shopprüfungen haben Zeitlimits; blockierte oder nicht antwortende Shops sollen die Liste nicht dauerhaft aufhalten.
 
@@ -161,3 +164,5 @@ Ein Namensangebot ohne auslesbare EAN bleibt nur nach erfolgreicher Detailprüfu
 Frisch bestätigte EAN-Treffer bleiben als Teilergebnisse erhalten, wenn das Prüfen weiterer Ausführungen später ins Shop-Zeitlimit läuft. Der Hinweis auf die unvollständige Prüfung kann trotzdem erscheinen.
 
 In der oberen Wunschlistenübersicht erscheinen „Ähnliche Produkte“ nur, wenn kein aktuell bestätigtes Angebot im Preis- und Variantenfilter vorliegt. Ist der Artikel gefunden, aber nicht lieferbar oder sein Lagerstatus unbekannt, entfallen dort die Vorschläge. Preise und Shop-Stati bleiben über den Artikelnamen erreichbar; gespeicherte Vorschläge werden nicht gelöscht.
+
+Die Reiter unterstützen Links-/Rechtspfeil, Pos1 und Ende; Tab führt in die ausgewählte Liste. Die zuletzt geöffnete Liste wird lokal gemerkt. Datei-Export/-Import enthält immer beide Listen einschließlich Ergebnisse und Auswahl. Alte Sicherungen werden der Einkaufsliste zugeordnet. „Hinzugefügt“ bleibt nach dem Verschieben und Zurückverschieben die ursprüngliche Reihenfolge.

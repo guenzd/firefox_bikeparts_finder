@@ -1,3 +1,7 @@
+// Two fixed local lists share search results, URL hints and price history.
+function wishlistListId(value){return value==='watch'?'watch':'buy';}
+function wishlistListName(value){return wishlistListId(value)==='watch'?'Beobachten':'Einkaufsliste';}
+function moveWishlistItem(items,id,list){return items.map(item=>item.id===id?{...item,list:wishlistListId(list)}:item);}
 function parsePriceRange(value){
  const text=String(value??'').trim();if(!text)return {minPrice:null,maxPrice:null};
  const match=text.match(/^(\d+(?:[.,]\d{1,2})?)\s*(?:[-–]\s*(\d+(?:[.,]\d{1,2})?))?$/);
@@ -13,7 +17,7 @@ function priceFilteredSuggestions(suggestions,range){
  return suggestions.filter(o=>!bounded||withinPriceRange(o.price,range));
 }
 function inputPriceRange(input){try{const value=parsePriceRange(input.value);input.setCustomValidity('');return value;}catch(error){input.setCustomValidity(error.message);return null;}}
-function verifiedWishlistItems(items){return items.map(item=>({...item,shops:filterConflictingEANs(item.shops||[],item.useEAN===false?'':item.ean,item)}));}
+function verifiedWishlistItems(items){return items.map(item=>({...item,list:wishlistListId(item.list),shops:filterConflictingEANs(item.shops||[],item.useEAN===false?'':item.ean,item)}));}
 // Use exactly the offers displayed in shop lists. This is presentation only:
 // Completion flags and freshness do not hide rows; explicit EAN conflicts do.
 function allShopsHaveDisplayedOffers(shops,item={}){

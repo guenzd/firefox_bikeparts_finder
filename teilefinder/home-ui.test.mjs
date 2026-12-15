@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-const uiContext=values=>{const ctx=vm.createContext({searchRunning:false,checkingList:false,activeWishlistId:'',wishlistBatch:null,queueResultRender:()=>ctx.render(),isWishlistItemActive:id=>ctx.checkingList&&ctx.activeWishlistId===id,wishlist:[],wishlistDisplayItems:()=>ctx.wishlist,wishlistResultItems:()=>ctx.wishlist,...values});vm.runInContext(readSource('identifiers.js')+readSource('wishlist.js').split('function priceRangeText')[0],ctx);return ctx;};
+const uiContext=values=>{const ctx=vm.createContext({searchRunning:false,checkingList:false,activeWishlistId:'',activeWishlistList:'buy',syncWishlistLists(){},wishlistBatch:null,queueResultRender:()=>ctx.render(),isWishlistItemActive:id=>ctx.checkingList&&ctx.activeWishlistId===id,wishlist:[],wishlistDisplayItems:()=>ctx.wishlist,wishlistResultItems:()=>ctx.wishlist,...values});vm.runInContext(readSource('identifiers.js')+readSource('wishlist.js').split('function priceRangeText')[0],ctx);return ctx;};
 const home=readSource('home.js');
 const code=home.slice(home.indexOf('function suggestionRow('),home.indexOf('function eanRow('));
 test('Accepting a wishlist suggestion saves the name and immediately rechecks only that article, retaining EAN and filters',async()=>{
@@ -104,11 +104,11 @@ test('Adding a completed ad hoc search adopts all results and timestamps without
  node('#query').value='Product';node('#search-variant').value='black';node('#search-ean').value='1234567890123';node('#max').value='50';
  const names=['A','B','C','D'],state=new Map(names.map(name=>[name,{done:true,checkedAt:'2026-10-24T12:00:00Z',offers:[{name:'Product',ean:'1234567890123',price:25,url:'https://example.org/'+name,stock:'Auf Lager'}],suggestions:[{name:'Alternative'}]}]));
  let searches=0,saves=0,collapsed;
- const ctx=uiContext({document:{querySelector:node},names,state,wishlist:[],checkingList:false,wishlistDetails:false,query:'Product',searchedVariant:'black',searchedEAN:'',validEAN:value=>/^\d{13}$/.test(value)?value:'',inputPriceRange:()=>({maxPrice:50}),parsePriceRange:()=>({maxPrice:50}),crypto:{randomUUID:()=> 'new-item'},async saveList(){saves++;},async recheckWishlistItem(){searches++;},setWishlistCollapsed(value){collapsed=value;},renderWishlist(){}});
+ const ctx=uiContext({document:{querySelector:node},activeWishlistList:'watch',names,state,wishlist:[],checkingList:false,wishlistDetails:false,query:'Product',searchedVariant:'black',searchedEAN:'',validEAN:value=>/^\d{13}$/.test(value)?value:'',inputPriceRange:()=>({maxPrice:50}),parsePriceRange:()=>({maxPrice:50}),crypto:{randomUUID:()=> 'new-item'},async saveList(){saves++;},async recheckWishlistItem(){searches++;},setWishlistCollapsed(value){collapsed=value;},renderWishlist(){}});
  vm.runInContext(home.slice(home.indexOf("document.querySelector('#add-wish').addEventListener"),home.indexOf('async function recheckWishlistItem(')),ctx);
  await node('#add-wish').click();
  assert.equal(searches,0);assert.equal(saves,1);assert.equal(collapsed,false);assert.equal(ctx.wishlistDetails,true);
- assert.equal(ctx.wishlist[0].shops.length,4);assert.equal(ctx.wishlist[0].ean,'1234567890123');assert.equal(ctx.wishlist[0].checkedAt,'2026-10-24T12:00:00Z');assert.equal(ctx.wishlist[0].shops[0].offers[0].price,25);assert.equal(ctx.wishlist[0].shops[0].suggestions[0].name,'Alternative');
+ assert.equal(ctx.wishlist[0].list,'watch');assert.equal(ctx.wishlist[0].shops.length,4);assert.equal(ctx.wishlist[0].ean,'1234567890123');assert.equal(ctx.wishlist[0].checkedAt,'2026-10-24T12:00:00Z');assert.equal(ctx.wishlist[0].shops[0].offers[0].price,25);assert.equal(ctx.wishlist[0].shops[0].suggestions[0].name,'Alternative');
  for(const change of ['name','variant','EAN','unfinished']){
   ctx.wishlistDetails=false;node('#query').value=change==='name'?'Other':'Product';node('#search-variant').value=change==='variant'?'silver':'black';node('#search-ean').value=change==='EAN'?'9999999999999':'1234567890123';state.get('D').done=change!=='unfinished';
   await node('#add-wish').click();
@@ -195,7 +195,7 @@ test('Wishlist button fill follows completed shops and items, never regresses, a
  ctx.wishlistProgress.completed=1;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'50%');assert.equal(button.textContent,'Prüfe 50 %');
  ctx.updateWishlistProgress(4);assert.equal(style['--wishlist-progress'],'99%');
  ctx.wishlistProgress.completed=2;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],'100%');assert.equal(button.textContent,'Prüfe 100 %');
- ctx.wishlistProgress=null;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],undefined);assert.equal(attrs['aria-label'],undefined);assert.equal(button.textContent,'Wunschliste prüfen');assert.ok(!classes.has('is-checking'));
+ ctx.wishlistProgress=null;ctx.updateWishlistProgress();assert.equal(style['--wishlist-progress'],undefined);assert.equal(attrs['aria-label'],undefined);assert.equal(button.textContent,'Beide Listen prüfen');assert.ok(!classes.has('is-checking'));
 });
 
 test('Shop prices show a muted best-price comparison only for unequal current exact prices and include per-shop totals and coverage',()=>{
@@ -255,7 +255,7 @@ test('Unified wishlist keeps actions on unmatched rows and exposes a cancellable
  vm.runInContext(home.slice(home.indexOf('function renderTotal('),home.indexOf("document.querySelector('#add-wish').addEventListener")),ctx);
  ctx.renderTotal();assert.ok(!all(root).some(n=>n.tag==='details'),'Unavailable matching products do not show unrelated suggestions');assert.equal(all(root).filter(n=>n.tag==='input').length,0);assert.equal(all(root).find(n=>n.textContent==='Nicht lieferbar').className,'stock-unavailable');
  await all(root).find(n=>n.className==='price-history-trigger').click();assert.deepEqual(histories,['one']);
- const actions=()=>all(root).find(n=>n.className==='wishlist-row-actions'),edit=()=>all(root).find(n=>n.className==='secondary wishlist-edit-button');assert.equal(actions().children.length,2);assert.equal(edit().title,'Artikel bearbeiten');assert.equal(edit().attrs['aria-label'],'Artikel bearbeiten: '+item.query);assert.equal(edit().parentElement.children[0].textContent,item.query);
+ const actions=()=>all(root).find(n=>n.className==='wishlist-row-actions'),edit=()=>all(root).find(n=>n.className==='secondary wishlist-edit-button');assert.equal(actions().children.length,3);assert.equal(edit().title,'Artikel bearbeiten');assert.equal(edit().attrs['aria-label'],'Artikel bearbeiten: '+item.query);assert.equal(edit().parentElement.children[0].textContent,item.query);
  await edit().click();let form=all(root).find(n=>n.tag==='form');assert.ok(form);assert.ok(!all(form).some(n=>n.textContent==='Preisverlauf'));assert.equal(edit().attrs['aria-expanded'],'true');
  let fields=all(form).filter(n=>n.tag==='input');assert.deepEqual(fields.map(n=>n.type==='checkbox'?n.checked:n.value),['Example product','1234567890128',false,'black','5-10']);
  assert.ok(!all(form).some(n=>n.tag==='label'&&all(n).slice(1).some(child=>child.tag==='label')),'No nested labels');
@@ -268,7 +268,7 @@ test('Unified wishlist keeps actions on unmatched rows and exposes a cancellable
  const busyRow=all(root).find(n=>n.className==='wishlist-item-refreshing');assert.equal(busyRow.attrs['aria-busy'],'true');
  ctx.activeWishlistId='another-item';ctx.renderTotal();assert.ok(!actions().children[0].className.includes('is-refreshing'));assert.ok(!all(root).some(n=>n.attrs['aria-busy']==='true'));
  ctx.activeWishlistId='one';ctx.checkingList=false;ctx.renderTotal();assert.ok(!actions().children[0].className.includes('is-refreshing'));assert.ok(!all(root).some(n=>n.className==='wishlist-item-refreshing'));
- ctx.checkingList=false;ctx.renderTotal();await actions().children[1].click();assert.equal(ctx.wishlist.length,0);assert.equal(writes,2);assert.ok(renders>=2);
+ ctx.checkingList=false;ctx.renderTotal();await actions().children[2].click();assert.equal(ctx.wishlist.length,0);assert.equal(writes,2);assert.ok(renders>=2);
 });
 
 test('Single-item refresh shows four-shop progress, rejects concurrent refreshes and unlocks shared-tab controls after completion',async()=>{
@@ -282,7 +282,7 @@ test('Single-item refresh shows four-shop progress, rejects concurrent refreshes
  ctx.updateWishlistProgress(1);assert.equal(node('#check-wishlist').textContent,'1 / 4 Shops…');assert.equal(node('#check-wishlist').style['--wishlist-progress'],'25%');
  await ctx.recheckWishlistItem('one');assert.equal(starts,1);
  ctx.updateWishlistProgress(4);assert.equal(node('#check-wishlist').textContent,'4 / 4 Shops…');ctx.setSearchRunning(false);assert.ok(controls.every(c=>c.disabled),'Keep locked until wishlist results are saved');
- ctx.finishSearch([]);await pending;assert.equal(ctx.checkingList,false);assert.ok(controls.every(c=>!c.disabled));assert.equal(node('#check-wishlist').textContent,'Wunschliste prüfen');
+ ctx.finishSearch([]);await pending;assert.equal(ctx.checkingList,false);assert.ok(controls.every(c=>!c.disabled));assert.equal(node('#check-wishlist').textContent,'Beide Listen prüfen');
  ctx.setSearchRunning(true);assert.equal(node('#check-wishlist').disabled,true,'Ad hoc search locks wishlist start too');assert.ok(controls.every(c=>c.disabled));ctx.setSearchRunning(false);assert.ok(controls.every(c=>!c.disabled));
 });
 
@@ -298,7 +298,7 @@ test('Comparison results keep their display mode and never fill one product EAN 
 test('Full wishlist refresh routes interleaved shops to their own article and preserves completed results on cancellation',async()=>{
  const nodes={},messages=[],highlights=[];
  const node=key=>nodes[key]||(nodes[key]={textContent:'',disabled:false});
- const items=[{id:'one',query:'First',ean:'1234567890128',shops:[]},{id:'two',query:'Second',ean:'9999999999999',shops:[]}];
+ const items=[{id:'one',query:'First',ean:'1234567890128',shops:[]},{id:'two',query:'Second',list:'watch',ean:'9999999999999',shops:[]}];
  let saves=0;
  const ctx=uiContext({wishlist:items,wishlistProgress:null,finishSearch:null,searchDeadline:undefined,stopRequested:false,crypto:{randomUUID:()=> 'batch'},currentTab:7,id:'',names:['BIKE24','Bike-Discount','bike-components','r2-bike'],setTimeout,clearTimeout,
   document:{querySelector:node},URL,Date,
@@ -317,7 +317,7 @@ test('Full wishlist refresh routes interleaved shops to their own article and pr
  send('batch-shop-active','two',{shop:'Bike-Discount',active:true});assert.deepEqual(highlights.at(-1),['one']);
  send('result','one',{shop:'BIKE24',query:items[0].ean,url:'https://www.bike24.de/search',offers:[{name:'First',ean:items[0].ean,price:10,priceKind:'exact',stock:'Auf Lager',url:'https://www.bike24.de/p1.html'}]});
  send('result','two',{shop:'Bike-Discount',query:items[1].ean,url:'https://www.bike-discount.de/search',offers:[{name:'Second',ean:items[1].ean,price:20,priceKind:'exact',stock:'Auf Lager',url:'https://www.bike-discount.de/second'}]});
- await send('batch-item-done','one',{id:'batch:one'});assert.deepEqual(highlights.at(-1),['two']);assert.equal(saves,1);assert.equal(ctx.wishlist[0].shops[0].offers[0].price,10);assert.equal(ctx.wishlist[1].shops.length,0);
+ await send('batch-item-done','one',{id:'batch:one'});assert.deepEqual(highlights.at(-1),[]);ctx.activeWishlistList='watch';ctx.renderTotal();assert.deepEqual(highlights.at(-1),['two']);assert.equal(saves,1);assert.equal(ctx.wishlist[0].shops[0].offers[0].price,10);assert.equal(ctx.wishlist[1].shops.length,0);
  ctx.stopRequested=true;ctx.wishlistBatch.resolve();await pending;
  assert.equal(ctx.checkingList,false);assert.equal(ctx.searchRunning,false);assert.equal(ctx.wishlistBatch,null);assert.equal(node('#query').value,'manual draft');assert.equal(node('#search-ean').value,'unchanged');assert.deepEqual(highlights.at(-1),[]);
  assert.equal(ctx.wishlist[1].shops.find(s=>s.name==='Bike-Discount').offers[0].price,20);
