@@ -83,7 +83,7 @@ async function readShopPage(data){
   const priceNode=data.direct?(data.shopId==='bike-discount'?document.querySelector('.product-detail-price'):document.querySelector('#buy_form .price, #product-offer [itemprop="price"], [data-test="auto-product-price"], .product-detail-price, [itemprop="offers"] [itemprop="price"], .product-info .price, .product-price')):null;
   const priceText=(priceNode?.innerText||priceNode?.textContent||priceNode?.getAttribute('content')||'').trim();
   const amount=priceText.match(/(\d{1,5}(?:\.\d{3})*,\d{2})\s*€/);const freshPrice=amount?euro(amount[1]):euro(priceNode?.getAttribute('content'));
-  const offer=data.fallback?{...data.fallback,ean:currentProductEAN(),variant:[data.fallback.variant,productColor()].filter(Boolean).join(' · '),stock,...(data.direct?{price:freshPrice,priceKind:/^ab\s/i.test(priceText)?'from':'exact',name:document.querySelector('h1')?.innerText?.trim()||'',variant:[document.querySelector('h1')?.innerText?.trim(),productColor(),fixedProductProperties()].filter(Boolean).join(' · ')}:{})}:null;
+  const offer=data.fallback?{...data.fallback,ean:currentProductEAN(),variant:[data.fallback.variant,productColor()].filter(Boolean).join(' · '),stock,...(data.direct?{price:freshPrice,priceKind:/^ab\s/i.test(priceText)?'from':'exact',name:document.querySelector('h1')?.innerText?.trim()||'',variant:[productColor(),fixedProductProperties()].filter(Boolean).join(' · ')}:{})}:null;
   return {ready:same&&!!document.querySelector('h1')&&(!data.direct||freshPrice!==null),stock,...(offer?{offers:[offer]}:{})};
  }
  // A single-result shop search can redirect directly to a product page.

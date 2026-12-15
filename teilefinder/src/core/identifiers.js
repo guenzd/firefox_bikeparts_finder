@@ -10,6 +10,20 @@ function sameShopProductUrl(a,b){
   const id=productId(left.pathname);return !!id&&id===productId(right.pathname);
  }catch{return false;}
 }
+// JSON-LD labels sometimes contain HTML/encoded presentation snippets.
+// Keep this independent of DOM APIs so stored results use the same cleanup.
+function shopLabelText(value){
+ const entities={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',auml:'ä',ouml:'ö',uuml:'ü',Auml:'Ä',Ouml:'Ö',Uuml:'Ü',szlig:'ß',ndash:'–',mdash:'—',hellip:'…',deg:'°',times:'×',micro:'µ',plusmn:'±',reg:'®',copy:'©',trade:'™'};
+ let text=String(value??'');
+ for(let pass=0;pass<2;pass++)text=text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi,(encoded,key)=>{
+  if(key[0]!=='#')return entities[key]??encoded;
+  const code=key[1].toLowerCase()==='x'?parseInt(key.slice(2),16):Number(key.slice(1));
+  return code>0&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):encoded;
+ });
+ return text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ')
+  .replace(/<([a-z][\w:-]*)\b[^>]*\bclass\s*=\s*["'][^"']*\b(?:delivery-status|stock-status|availability)\b[^"']*["'][^>]*>[\s\S]*?<\/\1\s*>/gi,' ')
+  .replace(/<\/?[a-z][^>]*>/gi,' ').replace(/\s+/g,' ').trim();
+}
 // GS1 GTIN identity: zero padding changes representation, not the product.
 // Keep original strings for display, shop queries and stored user input.
 function gtinKey(value){

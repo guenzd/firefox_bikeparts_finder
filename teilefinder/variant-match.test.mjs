@@ -146,3 +146,26 @@ test('Product identity is stable across sharp-s, capital sharp-s and uppercase S
  for(const title of ['BEISPIEL AUSSENFÜHRUNG AD-120','Beispiel Aussenführung AD-120','Beispiel Auẞenführung AD-120']){assert.equal(c.matches(title,query),true);assert.equal(c.matches(query,title),true);}
  for(const title of ['BEISPIEL INNENFÜHRUNG AD-120','BEISPIEL AUSSENFÜHRUNG AD-121','ANDERE AUSSENFÜHRUNG AD-120'])assert.equal(c.matches(title,query),false,title);
 });
+
+test('r2-bike deduplicates stored schema and product labels by URL while preserving real selections and other product URLs',()=>{
+ const c=vm.createContext({URL});vm.runInContext(readSource('variant-match.js')+readSource('wishlist.js'),c);
+ const url='https://r2-bike.com/generic-cassette';
+ const base={name:'Generic cassette 10-33',ean:'1234567890128',price:157.5,priceKind:'exact',stock:'ab Lager verfügbar',url,source:'Produktseite'};
+ const rows=[{...base,variant:'Generic cassette · schwarz'},{...base,variant:'10-33 Z&auml;hne <span class="delivery-status detail"><span class="status status-2">ab Lager verfügbar</span></span>'}];
+ const saved=JSON.stringify(rows);
+ const unique=c.displayedShopOffers({name:'r2-bike',offers:rows},{variant:'10-33',useEAN:false});assert.equal(unique.length,1);assert.doesNotMatch(unique[0].variant,/<|&auml;/);assert.equal(JSON.stringify(rows),saved,'Stored inputs are not mutated');
+ const choices=c.uniqueOffers([{...base,selection:[{kind:'select',id:'size',value:'small',text:'S'}]},{...base,selection:[{kind:'select',id:'size',value:'large',text:'L'}]},{...base,url:url+'-other'}]);assert.equal(choices.length,3);
+ const encoded=c.uniqueOffers([{...base,name:'Generic &amp; part',variant:'10-33 Z&auml;hne &lt;span class="delivery-status"&gt;Auf Lager&lt;/span&gt;'}]);assert.equal(encoded[0].name,'Generic & part');assert.equal(encoded[0].variant,'10-33 Zähne');
+});
+
+
+test('r2-bike page and selected-option observations with the same GTIN merge without losing color, selection or real variants',()=>{
+ const c=vm.createContext({URL});vm.runInContext(readSource('variant-match.js')+readSource('wishlist.js'),c);
+ const base={name:'Generic cassette 10-33 Zähne',url:'https://r2-bike.com/generic-cassette',ean:'1234567890128',price:25,priceKind:'exact',stock:'Auf Lager'};
+ const page={...base,variant:base.name+' · schwarz'};
+ const option={...base,variant:'10-33 Z&auml;hne <span class="delivery-status detail"><span>Auf Lager</span></span>',selection:[{kind:'select',name:'size',value:'one',text:'10-33 Z&auml;hne <span class="delivery-status">Auf Lager</span>'}]};
+ const saved=JSON.stringify([page,option]);
+ const rows=c.displayedShopOffers({name:'r2-bike',offers:[page,option]},{variant:'10-33 schwarz',useEAN:false});assert.equal(rows.length,1);assert.equal(rows[0].selection[0].text,'10-33 Zähne');assert.equal(rows[0].selection[0].value,'one');assert.match(rows[0].variant,/schwarz/);assert.doesNotMatch(rows[0].variant,/<|&auml;|Lager/);assert.equal(JSON.stringify([page,option]),saved);
+ assert.equal(c.uniqueOffers([page,{...option,ean:'9999999999999'}]).length,2,'Conflicting identities are not silently merged');
+ assert.equal(c.uniqueOffers([page,option,{...option,selection:[{kind:'select',name:'size',value:'two',text:'Alternative'}]}]).length,2,'Different native selections survive');
+});

@@ -95,7 +95,7 @@ async function dropdownVariants(fallback,requested='',savedSelection=[],requeste
  const release=bike24?guardBike24Purchase():()=>{};
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const rows=[];let attempted=0,savedApplied=false;
- const options=select=>[...select.options].filter(o=>!o.disabled&&o.value&&!/bitte|wählen|waehlen|choose|select|auswahl/i.test(o.textContent)).map(o=>({value:o.value,text:o.textContent.trim()}));
+ const options=select=>[...select.options].filter(o=>!o.disabled&&o.value&&!/bitte|wählen|waehlen|choose|select|auswahl/i.test(o.textContent)).map(o=>({value:o.value,text:shopLabelText(o.textContent)}));
  async function visit(depth,labels,skuState={allowURLSKU:true,url:location.href},restore=false){
   if(attempted>=24||rows.some(row=>confirmedVariantEAN(row,requestedEAN,requested)))return;
   const selects=productDropdowns();
@@ -132,7 +132,7 @@ async function dropdownVariants(fallback,requested='',savedSelection=[],requeste
    const match=priceText.match(/(\d{1,5}(?:\.\d{3})*,\d{2})\s*€/);
    const price=match?euro(match[1]):priceNode?.getAttribute('content')?euro(priceNode.getAttribute('content')):null;
    if(stable>=2&&price!==null&&!/^ab\s/i.test(priceText)&&!document.querySelector(bike24?'#add-to-cart [aria-busy="true"]':'[aria-busy="true"]')&&!(bike24&&/Bitte Option wählen/i.test(stockNode?.textContent||stockNode?.innerText||''))){
-    rows.push({...fallback,ean,eanEvidence:ean?'selected':undefined,variant:(/^EAN/.test(fallback.variant)?'EAN im Shop prüfen · ':'')+labels.join(' · '),price,priceKind:'exact',stock,url:location.href,source:'Firefox · ausgewählte Produktvariante',selection:productDropdowns().map(select=>({kind:'select',id:select.id,name:select.name||'',label:select.getAttribute?.('aria-label')||[...(select.labels||[])].map(l=>l.textContent.trim()).join(' '),value:select.value,text:[...select.options].find(option=>option.value===select.value)?.textContent.trim()||''}))});break;
+    rows.push({...fallback,ean,eanEvidence:ean?'selected':undefined,variant:(/^EAN/.test(fallback.variant)?'EAN im Shop prüfen · ':'')+labels.join(' · '),price,priceKind:'exact',stock,url:location.href,source:'Firefox · ausgewählte Produktvariante',selection:productDropdowns().map(select=>({kind:'select',id:select.id,name:select.name||'',label:select.getAttribute?.('aria-label')||[...(select.labels||[])].map(l=>l.textContent.trim()).join(' '),value:select.value,text:shopLabelText([...select.options].find(option=>option.value===select.value)?.textContent||'')}))});break;
    }
    await pause(250);
   }

@@ -20,3 +20,11 @@ test('Shared schema parser distinguishes exact and starting prices, rejects othe
  assert.equal(rows.length,2);assert.equal(rows[0].price,27.99);assert.equal(rows[0].priceKind,'from');assert.equal(rows[0].stock,'Lagerstatus nicht auslesbar');assert.equal(rows[1].priceKind,'exact');
  assert.equal(safeUrl('https://evil.example/product','r2-bike.com'),null);assert.equal(safeUrl('javascript:alert(1)','r2-bike.com'),null);
 });
+
+test('Structured offer labels decode entities and remove nested availability HTML without losing variant dimensions',()=>{
+ const rows=structuredOffers([{'@type':'Product',name:'Generic cassette',gtin13:'1234567890128',offers:{name:'10-33 Z&auml;hne <span class="delivery-status detail"><span class="status status-2">ab Lager verfügbar</span></span>',price:'157.50',priceCurrency:'EUR',availability:'https://schema.org/InStock'}}],'r2-bike.com','https://r2-bike.com/generic-cassette','Generic cassette');
+ assert.equal(rows.length,1);assert.equal(rows[0].variant,'10-33 Zähne');assert.equal(rows[0].stock,'Auf Lager');assert.equal(rows[0].ean,'1234567890128');assert.equal(rows[0].price,157.5);
+ assert.equal(context.shopLabelText('A &amp; B &#xD7; 2 &#228; &amp;lt;b&amp;gt;Test&amp;lt;/b&amp;gt;'),'A & B × 2 ä Test');
+ assert.equal(context.shopLabelText('10 < 12 mm / 29-622'),'10 < 12 mm / 29-622');
+ assert.equal(context.shopLabelText('<script>alert(1)</script><style>body{}</style>Black'),'Black');
+});

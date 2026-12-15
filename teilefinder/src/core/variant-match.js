@@ -127,17 +127,40 @@ function offerIdentity(offer){
    const selection=(offer.selection||[]).map(s=>[s.id,s.value]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
    return url.origin+url.pathname+'|'+JSON.stringify(selection);
   }
-  url.searchParams.sort();return url.href+'|'+String(offer.variant||'').trim();
+  url.searchParams.sort();
+  if(url.hostname.replace(/^www\./,'')==='r2-bike.com'){
+   // r2-bike URLs identify product executions. Schema/listing labels are not
+   // additional variants; actual selectable options still distinguish offers.
+   url.hostname='r2-bike.com';
+   const selection=cleanVariantSelection(offer.selection).map(s=>[s.kind,s.id,s.name,s.value]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+   return url.href+'|'+JSON.stringify(selection);
+  }
+  return url.href+'|'+String(offer.variant||'').trim();
  }catch{return String(offer.url)+'|'+String(offer.variant||'');}
 }
 function uniqueOffers(offers){
  const rows=new Map();
  const quality=o=>(o.source?.includes('Produkt')?8:0)+(o.priceKind==='exact'?4:0)+(validEAN(o.ean)?2:0)+(o.stock&&!/nicht auslesbar|unbekannt/i.test(o.stock)?1:0);
- for(const raw of offers){const offer={...raw,url:cleanShopUrl(raw.url)};const key=offerIdentity(offer),old=rows.get(key);if(!old||quality(offer)>quality(old))rows.set(key,offer);}
- return [...rows.values()];
+ for(const raw of offers){const offer={...raw,url:cleanShopUrl(raw.url),...(typeof raw.name==='string'?{name:shopLabelText(raw.name)}:{}),...(typeof raw.variant==='string'?{variant:shopLabelText(raw.variant)}:{}),...(Array.isArray(raw.selection)?{selection:cleanVariantSelection(raw.selection)}:{})};const key=offerIdentity(offer),old=rows.get(key);if(!old||quality(offer)>quality(old))rows.set(key,offer);}
+ const values=[...rows.values()],selected=new Map();
+ const r2=offer=>{try{return new URL(offer.url).hostname.replace(/^www\./,'')==='r2-bike.com';}catch{return false;}};
+ const productKey=offer=>offerIdentity({...offer,selection:[]})+'|'+gtinKey(offer.ean);
+ for(const offer of values)if(r2(offer)&&offer.selection?.length&&gtinKey(offer.ean)){
+  const key=productKey(offer);if(!selected.has(key))selected.set(key,[]);selected.get(key).push(offer);
+ }
+ return values.filter(offer=>{
+  if(!r2(offer)||offer.selection?.length||!gtinKey(offer.ean))return true;
+  const specific=selected.get(productKey(offer));if(!specific)return true;
+  // Retain complementary fixed attributes (e.g. color) from the page read.
+  // Only an explicit equal GTIN permits replacing a generic page observation.
+  let label=offer.variant||'';
+  if(offer.name&&label.startsWith(offer.name))label=label.slice(offer.name.length).replace(/^[\s·|:]+/,'');
+  for(const row of specific)if(label&&!variantMatches(row,label))row.variant=[row.variant,label].filter(Boolean).join(' · ');
+  return false;
+ });
 }
 
 
 function cleanVariantSelection(selection){
- return (Array.isArray(selection)?selection:[]).slice(0,20).filter(value=>value&&typeof value==='object').map(value=>({kind:['select','radio','option'].includes(value.kind)?value.kind:'select',...Object.fromEntries(['id','name','label','value','text'].map(key=>[key,String(value[key]||'').slice(0,300)]))})).filter(value=>value.value&&(value.id||value.name||value.label));
+ return (Array.isArray(selection)?selection:[]).slice(0,20).filter(value=>value&&typeof value==='object').map(value=>({kind:['select','radio','option'].includes(value.kind)?value.kind:'select',...Object.fromEntries(['id','name','label','value','text'].map(key=>[key,(['label','text'].includes(key)?shopLabelText(value[key]):String(value[key]||'')).slice(0,300)]))})).filter(value=>value.value&&(value.id||value.name||value.label));
 }

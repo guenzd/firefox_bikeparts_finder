@@ -70,7 +70,7 @@ function structuredOffers(json,host,fallbackUrl,q){
   const group=types.includes('ProductGroup')?p:parent;
   if(types.includes('Product')&&p.name&&p.offers){
    const brand=p.brand||group?.brand;const brandName=typeof brand==='string'?brand:brand?.name||'';
-   const name=[brandName,group?.name&&group.name+' ·',p.name].filter(Boolean).join(' ');
+   const name=shopLabelText([brandName,group?.name&&group.name+' ·',p.name].filter(Boolean).join(' '));
    for(const o of [].concat(p.offers)){
     const ean=productEAN(p,o);
     if(!matches(name,q)&&!equivalentEANs(ean,q)&&!['sku','mpn'].some(k=>String(p[k]||'')===q))continue;
@@ -78,7 +78,7 @@ function structuredOffers(json,host,fallbackUrl,q){
     if(!url||o.priceCurrency!=='EUR'||price===null)continue;
     const status=String(o.availability||'').split('/').pop();
     const stock={InStock:'Auf Lager',OutOfStock:'Ausverkauft',PreOrder:'Vorbestellung',BackOrder:'Nachbestellung',LimitedAvailability:'Begrenzt verfügbar',SoldOut:'Ausverkauft'}[status]||'Lagerstatus nicht auslesbar';
-    const variant=group?p.name:[p.color,p.size,o.name].filter(Boolean).join(' · ')||'Ausführung im Shop prüfen';
+    const variant=shopLabelText(group?p.name:[p.color,p.size,o.name].filter(Boolean).join(' · '))||'Ausführung im Shop prüfen';
     rows.push({name,variant,ean,price,priceKind:o.price===undefined?'from':'exact',stock,url,source:'Produktseite'});
    }
   }
