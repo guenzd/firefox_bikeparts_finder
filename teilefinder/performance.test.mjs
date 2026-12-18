@@ -171,7 +171,7 @@ test('Product document readiness skips the fixed pause, wakes on navigation and 
  }
 });
 
-test('Wishlist shop lanes advance independently, serialize EAN reconciliation and reuse exactly one tab per shop',async()=>{
+test('Wishlist finishes all four parallel shop checks and EAN follow-ups before advancing to the next article',async()=>{
  const {readSource}=await import('./test-sources.mjs');let listener,releaseSlow,finish;const complete=new Promise(resolve=>finish=resolve),slow=new Promise(resolve=>releaseSlow=resolve);
  const messages=[],started=[],active=new Map(),max=new Map(),tabs=new Map();let created=0;
  const api={runtime:{getURL:p=>'extension://unit/'+p,onMessage:{addListener(fn){listener=fn;}},async sendMessage(d){messages.push(d);if(d.type==='batch-complete')finish();}},tabs:{onRemoved:{addListener(){}},async create(o){const tab={id:++created,...o};tabs.set(tab.id,tab);return tab;},async get(id){return tabs.get(id);},async update(id,o){Object.assign(tabs.get(id),o);return tabs.get(id);}}};
@@ -188,15 +188,18 @@ test('Wishlist shop lanes advance independently, serialize EAN reconciliation an
   }finally{active.set(shop.id,count-1);}
  };
  await listener({type:'wishlist-search',id:'batch',items:[{itemId:'first',query:'First product',variant:'black'},{itemId:'second',query:'Second product',ean:'9999999999999',variant:'black'}]},{url:'extension://unit/ui/home.html',tab:{id:99}});
- for(let i=0;i<20&&!started.some(([item,shop])=>item==='second'&&shop==='bike-discount');i++)await new Promise(setImmediate);
- assert.ok(started.some(([item,shop])=>item==='second'&&shop==='bike-discount'));
- assert.ok(!started.some(([item,shop])=>item==='second'&&shop==='bike24'),'Slow shop retains its first item without blocking other shops');
+ for(let i=0;i<20;i++)await new Promise(setImmediate);
+ assert.equal(new Set(started.map(([,shop])=>shop)).size,4,'All four shops run concurrently for the first article');
+ assert.ok(started.every(([item])=>item==='first'),'No later article starts while any first-article shop is unfinished');
  releaseSlow();await complete;
  assert.equal(created,4);assert.ok([...max.values()].every(n=>n===1));
  assert.equal(started.filter(([item,,q])=>item==='first'&&q==='1234567890128').length,4,'Cross-shop EAN refinement still runs in each shop lane');
  const final=messages.filter(m=>m.type==='result');assert.equal(final.length,8);
  for(const message of final){assert.equal(message.batchId,'batch');assert.equal(message.offers[0].ean,message.itemId==='first'?'1234567890128':'9999999999999');}
  assert.equal(messages.filter(m=>m.type==='batch-item-done').length,2);
+ const firstDone=messages.findIndex(m=>m.type==='batch-item-done'&&m.itemId==='first');
+ const secondStart=messages.findIndex(m=>m.type==='batch-shop-active'&&m.itemId==='second');
+ assert.ok(firstDone>=0&&secondStart>firstDone,'All reconciliation completes before the next row starts');
 });
 
 test('Readiness profiling avoids unused navigation wait without extra product reads or shop tabs',async()=>{

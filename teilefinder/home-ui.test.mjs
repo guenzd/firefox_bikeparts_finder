@@ -454,3 +454,18 @@ test('Wishlist marker follows the frozen displayed sort monotonically despite ou
  assert.deepEqual(Array.from(ctx.wishlistDisplayItems(),item=>item.id),order,'Price changes cannot reorder rows while checking');
  ctx.checkingList=false;assert.ok(items.every(item=>!ctx.isWishlistItemActive(item.id)));
 });
+
+test('Wishlist dispatch and marker share the visible sort, with the selected list first and no marker on a waiting list',async()=>{
+ const nodes={},node=s=>nodes[s]||(nodes[s]={textContent:''}),sent=[];
+ const items=[{id:'buy',query:'Buy',shops:[]},{id:'watch-a',query:'Watch A',list:'watch',shops:[]},{id:'watch-b',query:'Watch B',list:'watch',shops:[]}];
+ const ctx=uiContext({wishlist:items,activeWishlistList:'watch',wishlistDisplayItems:()=>[items[2],items[0],items[1]],wishlistProgress:null,searchDeadline:undefined,stopRequested:false,currentTab:1,crypto:{randomUUID:()=> 'batch'},names:['BIKE24','Bike-Discount','bike-components','r2-bike'],Date,setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout,document:{querySelector:node},platform:{runtime:{async sendMessage(data){sent.push(data);return {accepted:true};}}},knownSearchShops:s=>s,setWishlistCollapsed(){},setSearchRunning(){},updateWishlistProgress(){},renderWishlist(){},renderTotal(){},queueResultRender(){},syncWishlistActivity(){},saveList:async()=>{},recordPriceHistory:async()=>{}});
+ vm.runInContext(home.slice(home.indexOf('function isWishlistItemActive('),home.indexOf('function syncWishlistActivity(')),ctx);
+ vm.runInContext(home.slice(home.indexOf('function resetWishlistBatchDeadline('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
+ const running=ctx.checkWishlistBatch();await new Promise(setImmediate);
+ assert.deepEqual(Array.from(sent[0].items,i=>i.itemId),['watch-b','watch-a','buy']);
+ assert.deepEqual(Array.from(ctx.wishlistBatch.order),['watch-b','watch-a','buy']);
+ assert.equal(ctx.isWishlistItemActive('watch-b'),true);
+ ctx.activeWishlistList='buy';assert.ok(items.every(i=>!ctx.isWishlistItemActive(i.id)),'The other list must not imply its first article is running');
+ ctx.wishlistBatch.finished.add('watch-b');ctx.wishlistBatch.finished.add('watch-a');assert.equal(ctx.isWishlistItemActive('buy'),true);
+ ctx.stopRequested=true;ctx.wishlistBatch.resolve();await running;
+});

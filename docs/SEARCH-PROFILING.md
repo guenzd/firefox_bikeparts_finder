@@ -354,3 +354,12 @@ Die Markierung ab 0.8.49 folgte der Menge aktiver Shopphasen. Nach einem Phasene
 Die Zeile stellt nun den gesamten Artikelauftrag einschließlich wartender Folgeprüfungen dar: Markiert wird pro geöffneter Liste der erste noch nicht endgültig abgeschlossene Artikel in der bereits eingefrorenen Anzeige-Sortierung. Erst `batch-item-done` lässt die Markierung weitergehen; fertig gemeldete spätere Artikel werden übersprungen. Shopaktivitätsmeldungen ändern weiterhin die Fortschrittszählung, wählen jedoch keine Zeile mehr aus. Die Auswahl ist eine reine Berechnung ohne veränderlichen `highlighted`-Zeiger. Prozentwert, Speicherung, Matching und Suchplanung bleiben unverändert.
 
 Regressionen prüfen aktive Phasen auf späteren Artikeln, wartende Fallbacks, verspätete Shopmeldungen, früh fertig werdende Artikel, verzögertes Speichern und eine vom Hinzufügen abweichende Preis-Sortierung mit geänderten Preisen während des Laufs. Alle beobachteten Zeilenpositionen müssen in derselben Ansicht monoton steigen und dürfen nie mehr als eine Zeile markieren.
+
+
+## Gemeinsamer Artikeltakt für Prüfung und Markierung (0.8.55)
+
+0.8.54 machte die Markierung monoton, behielt aber die unabhängigen Shop-Warteschlangen bei. Dadurch konnten mehr als die Hälfte der Shopprüfungen erledigt sein, während der erste Artikel auf eine späte Nachprüfung wartete. Die stabile Markierung allein löste den Widerspruch zur Prozentanzeige nicht.
+
+`searchWishlist` startet nun einen Artikel nach dem anderen. Innerhalb eines Artikels bleiben alle vier Shops parallel; Namens-Fallback und EAN-Abgleich gehören noch zu diesem Artikel. Erst danach wird der nächste gestartet. Die Oberfläche sendet dieselbe eingefrorene Reihenfolge, die sie für die Markierung verwendet: aktuelle Liste zuerst, jeweils in der sichtbaren Sortierung. Ein Wechsel der Listen markiert keinen noch wartenden Artikel der anderen Liste. Ergebnisse und Preisverlauf bleiben erhalten, die Abbruchprüfung erfolgt vor jedem weiteren Artikel.
+
+Die Änderung kann die Gesamtlaufzeit gegenüber unabhängig vorlaufenden Shops erhöhen. Dafür kann die erste Artikelprüfung nicht mehr bei 51 Prozent stehen: Bei 17 Artikeln trägt sie höchstens vier von 68 Shopprüfungen bei. Nachprüfungen werden weiterhin nicht doppelt gezählt. Regressionstests halten einen Shop offen, prüfen vier parallel gestartete Shops, verhindern das Vorlaufen anderer Artikel und prüfen die Reihenfolge einschließlich EAN-Abgleich. Ein UI-Test prüft die tatsächliche versendete Reihenfolge bei unterschiedlicher Sortierung und zwei Listen.

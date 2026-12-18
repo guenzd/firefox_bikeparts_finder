@@ -88,8 +88,8 @@ function validSearchRequest(data){return typeof data?.query==='string'&&!!data.q
 function makeSearchJob(data,source){
  return {productName:data.query.trim(),refreshKnown:data.refreshKnown===true,nameQuery:productSearchQuery(data.query,data.variant||''),nameFallback:data.nameFallback===true,id:data.id,minPrice:Number.isFinite(data.minPrice)&&data.minPrice>=0?data.minPrice:null,maxPrice:Number.isFinite(data.maxPrice)&&data.maxPrice>=0?data.maxPrice:null,knownEAN:validEAN(data.ean),useEAN:data.useEAN!==false,query:(data.useEAN===false?'':validEAN(data.ean))||productSearchQuery(data.query,data.variant||''),variant:(data.variant||'').trim(),source,results:new Map(),counts:new Map(),knownShops:Array.isArray(data.knownShops)?data.knownShops.slice(0,4):[]};
 }
-// Each shop owns one serial lane. Different shops can move to the next product
-// independently; all EAN reconciliation runs must use the same lane too.
+// Each shop owns one serial lane. The four shops check the same article in
+// parallel; all of its reconciliation runs finish before the next article.
 async function withShopLane(job,shop,work){
  const root=job.root||job;if(!root.batch)return work();
  const previous=root.lanes.get(shop.id)||Promise.resolve();
@@ -101,13 +101,14 @@ async function withShopLane(job,shop,work){
  root.lanes.set(shop.id,result.catch(()=>{}));return result;
 }
 async function searchWishlist(root,items){
- await Promise.all(items.map(async item=>{
+ for(const item of items){
+  if(!jobActive(root))break;
   const job=makeSearchJob({...item,id:root.id+':'+item.itemId,refreshKnown:true,nameFallback:item.useEAN!==false},root.source);
   Object.assign(job,{root,batchId:root.id,itemId:item.itemId});job.profileOwner=job;searchProfile(job);
   try{await searchAll(job);}
   catch{if(jobActive(job))for(const shop of shops)await searchMessage(job,{type:'result',target:job.source,id:job.id,query:job.query,shop:shop.name,url:shop.search(job.query),offers:[],message:'Shopprüfung fehlgeschlagen.'});}
   finally{finishSearchProfile(job);if(jobActive(job))await searchMessage(job,{type:'batch-item-done',target:job.source,id:job.id});}
- }));
+ }
  if(jobActive(root))await searchPlatform.runtime.sendMessage({type:'batch-complete',target:root.source,batchId:root.id});
 }
 searchPlatform.runtime.onMessage.addListener((data,sender)=>{

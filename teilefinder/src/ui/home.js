@@ -26,10 +26,9 @@ function queueResultRender(){if(resultRenderTimer===undefined)resultRenderTimer=
 function isWishlistItemActive(itemId){
  if(!checkingList)return false;
  if(!wishlistBatch)return activeWishlistId===itemId;
- // A row represents the complete article check, including queued follow-ups.
- // Frozen display order + final completion makes the marker move only forward.
- const pending=wishlistDisplayItems().find(item=>wishlistListId(item.list)===activeWishlistList&&!wishlistBatch.finished.has(item.id));
- return pending?.id===itemId;
+ // Use the exact dispatch order, shared by both lists and frozen for this run.
+ const pending=(wishlistBatch.order||wishlistDisplayItems().map(item=>item.id)).find(id=>!wishlistBatch.finished.has(id));
+ return pending===itemId&&wishlistListId(wishlist.find(item=>item.id===itemId)?.list)===activeWishlistList;
 }
 function syncWishlistActivity(){
  for(const row of document.querySelectorAll('[data-wishlist-item]')){
@@ -421,11 +420,12 @@ function handleWishlistBatchMessage(data){
 async function checkWishlistBatch(){
  if(checkingList||searchRunning||!wishlist.length)return;
  checkingList=true;stopRequested=false;activeWishlistId='';wishlistDetails=true;wishlistEditor=null;
- const batch={id:crypto.randomUUID(),states:new Map(wishlist.map(item=>[item.id,new Map(names.map(name=>[name,{name,...(item.shops||[]).find(shop=>shop.name===name),done:false,checked:false}]))])),active:new Map(),checked:new Set(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
+ const display=wishlistDisplayItems(),ordered=[...display.filter(item=>wishlistListId(item.list)===activeWishlistList),...display.filter(item=>wishlistListId(item.list)!==activeWishlistList)];
+ const batch={id:crypto.randomUUID(),order:ordered.map(item=>item.id),states:new Map(wishlist.map(item=>[item.id,new Map(names.map(name=>[name,{name,...(item.shops||[]).find(shop=>shop.name===name),done:false,checked:false}]))])),active:new Map(),checked:new Set(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
  wishlistBatch=batch;id=batch.id;wishlistProgress={completed:0,total:wishlist.length,percent:0,checkedShops:0};
  const finished=new Promise(resolve=>{batch.resolve=resolve;});setWishlistCollapsed(false);setSearchRunning(true);updateWishlistBatchProgress(batch);renderWishlist();resetWishlistBatchDeadline(batch);
  try{
-  const accepted=await platform.runtime.sendMessage({type:'wishlist-search',id:batch.id,items:wishlist.map(item=>({itemId:item.id,query:item.query,ean:item.ean,variant:item.variant||'',useEAN:item.useEAN!==false,minPrice:item.minPrice,maxPrice:item.maxPrice,knownShops:knownSearchShops(item.shops||[],wishlist,item.ean)}))});
+  const accepted=await platform.runtime.sendMessage({type:'wishlist-search',id:batch.id,items:ordered.map(item=>({itemId:item.id,query:item.query,ean:item.ean,variant:item.variant||'',useEAN:item.useEAN!==false,minPrice:item.minPrice,maxPrice:item.maxPrice,knownShops:knownSearchShops(item.shops||[],wishlist,item.ean)}))});
   if(!accepted?.accepted)throw Error('Prüfung konnte nicht gestartet werden.');await finished;await batch.writes;if(batch.error)throw Error('Prüfung fehlgeschlagen.');
   document.querySelector('#status').textContent=stopRequested?'Suche gestoppt.':'Wunschliste geprüft.';
  }catch{void platform.runtime.sendMessage({type:'cancel'});document.querySelector('#status').textContent='Wunschlistenprüfung konnte nicht abgeschlossen werden.';}
