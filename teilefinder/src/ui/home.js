@@ -26,10 +26,10 @@ function queueResultRender(){if(resultRenderTimer===undefined)resultRenderTimer=
 function isWishlistItemActive(itemId){
  if(!checkingList)return false;
  if(!wishlistBatch)return activeWishlistId===itemId;
- const active=new Set([...wishlistBatch.active.values()].filter(id=>!wishlistBatch.finished.has(id)&&wishlistListId(wishlist.find(item=>item.id===id)?.list)===activeWishlistList));
- // Keep one running article highlighted until its shop work ends, including fallbacks.
- if(!active.has(wishlistBatch.highlighted))wishlistBatch.highlighted=active.values().next().value;
- return wishlistBatch.highlighted===itemId;
+ // A row represents the complete article check, including queued follow-ups.
+ // Frozen display order + final completion makes the marker move only forward.
+ const pending=wishlistDisplayItems().find(item=>wishlistListId(item.list)===activeWishlistList&&!wishlistBatch.finished.has(item.id));
+ return pending?.id===itemId;
 }
 function syncWishlistActivity(){
  for(const row of document.querySelectorAll('[data-wishlist-item]')){

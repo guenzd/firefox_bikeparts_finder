@@ -345,3 +345,12 @@ Der gemeinsame Klartexthelfer dekodiert numerische und gebräuchliche benannte H
 Die Kontrolle der tatsächlichen gespeicherten Firefox-Daten zeigte außerdem: Einer der beiden Treffer hatte keine Auswahl, der andere eine `select`-Auswahl mit HTML im Text. Deshalb ersetzt eine konkrete Auswahl zusätzlich den allgemeinen Seitentreffer nur bei gleicher Produkt-URL und ausdrücklich übereinstimmender GTIN. Ergänzende feste Merkmale wie die Farbe bleiben erhalten. Unterschiedliche native Werte und widersprüchliche Kennungen werden nicht zusammengeführt. Auch Dropdown-Optionstexte und gespeicherte Auswahlbeschriftungen werden bereinigt; IDs und Werte bleiben unverändert.
 
 Abnahme in Firefox mit den tatsächlich gespeicherten Daten: Nach Aktualisierung der ruhenden Testinstallation auf 0.8.52 enthält die r2-bike-Shopliste für die gemeldete Kassette genau eine Zeile mit bereinigtem Variantenlabel, 157,50 €, EAN 8057628584421 und dem bisherigen bestätigten Lagerstatus/Datum. Es wurde keine Suche gestartet. Alle 17 zu diesem Zeitpunkt gespeicherten Wunschlistenartikel blieben erhalten. Die vollständige Suite umfasst 317 bestandene Tests; Firefox-Lint und Chrome-Paketvalidierung sind fehlerfrei.
+
+
+## Stabile Artikelmarkierung (0.8.54)
+
+Die Markierung ab 0.8.49 folgte der Menge aktiver Shopphasen. Nach einem Phasenende wechselte sie zu einem anderen Shopauftrag; eine später eingereihte Namens-/EAN-Nachprüfung konnte sie wieder auf eine frühere Artikelzeile zurückführen. Mit unabhängigen Shop-Warteschlangen ist diese Markierung keine monotone Artikelanzeige.
+
+Die Zeile stellt nun den gesamten Artikelauftrag einschließlich wartender Folgeprüfungen dar: Markiert wird pro geöffneter Liste der erste noch nicht endgültig abgeschlossene Artikel in der bereits eingefrorenen Anzeige-Sortierung. Erst `batch-item-done` lässt die Markierung weitergehen; fertig gemeldete spätere Artikel werden übersprungen. Shopaktivitätsmeldungen ändern weiterhin die Fortschrittszählung, wählen jedoch keine Zeile mehr aus. Die Auswahl ist eine reine Berechnung ohne veränderlichen `highlighted`-Zeiger. Prozentwert, Speicherung, Matching und Suchplanung bleiben unverändert.
+
+Regressionen prüfen aktive Phasen auf späteren Artikeln, wartende Fallbacks, verspätete Shopmeldungen, früh fertig werdende Artikel, verzögertes Speichern und eine vom Hinzufügen abweichende Preis-Sortierung mit geänderten Preisen während des Laufs. Alle beobachteten Zeilenpositionen müssen in derselben Ansicht monoton steigen und dürfen nie mehr als eine Zeile markieren.

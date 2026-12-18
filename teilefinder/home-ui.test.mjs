@@ -324,15 +324,16 @@ test('Full wishlist refresh routes interleaved shops to their own article and pr
  send('result','two',{shop:'BIKE24',offers:[]});assert.equal(saves,2,'Late events from cancelled batch cannot overwrite saved results');
 });
 
-test('Wishlist highlights one actually active article, not an earlier item waiting in a fallback queue',()=>{
+test('Wishlist marker stays on the first unfinished article through shop phase switches and queued fallbacks',()=>{
  const ctx=uiContext({checkingList:true,wishlist:[{id:'slow'},{id:'fast'},{id:'last'}],wishlistBatch:{finished:new Set(['fast']),active:new Map([['BIKE24','last'],['r2-bike','fast']])}});
  vm.runInContext(home.slice(home.indexOf('function isWishlistItemActive('),home.indexOf('function syncWishlistActivity(')),ctx);
  const highlighted=()=>ctx.wishlist.filter(item=>ctx.isWishlistItemActive(item.id)).map(item=>item.id);
- assert.deepEqual(highlighted(),['last'],'Waiting first row must not stay highlighted');
- ctx.wishlistBatch.active.set('r2-bike','slow');assert.deepEqual(highlighted(),['last'],'Keep the current active highlight stable');
- ctx.wishlistBatch.active.delete('BIKE24');assert.deepEqual(highlighted(),['slow']);
- ctx.wishlistBatch.finished.add('slow');assert.deepEqual(highlighted(),[]);
- ctx.wishlistBatch.active.clear();assert.deepEqual(highlighted(),[]);
+ assert.deepEqual(highlighted(),['slow'],'A pending article includes the wait for its remaining shop checks');
+ ctx.wishlistBatch.active.set('r2-bike','slow');assert.deepEqual(highlighted(),['slow']);
+ ctx.wishlistBatch.active.delete('r2-bike');ctx.wishlistBatch.active.set('BIKE24','last');assert.deepEqual(highlighted(),['slow']);
+ ctx.wishlistBatch.finished.add('slow');assert.deepEqual(highlighted(),['last'],'Skip already finished later articles');
+ ctx.wishlistBatch.active.set('r2-bike','slow');assert.deepEqual(highlighted(),['last'],'Late phase events cannot move the marker back');
+ ctx.wishlistBatch.finished.add('last');assert.deepEqual(highlighted(),[]);
  ctx.wishlistBatch=null;ctx.activeWishlistId='fast';assert.deepEqual(highlighted(),['fast']);
  ctx.checkingList=false;assert.deepEqual(highlighted(),[]);
 });
@@ -373,8 +374,8 @@ test('Batch activity advances before slow wishlist and history writes, including
  const pending=send('batch-item-done','one',{id:'batch:one'});
  await new Promise(setImmediate);
  assert.equal(saves,1);assert.equal(histories,0);assert.equal(batch.done.size,0);
- assert.equal(ctx.isWishlistItemActive('one'),false,'Search completion must not wait for storage');assert.equal(ctx.isWishlistItemActive('two'),false,'Waiting work is not active');
- assert.deepEqual(highlights.at(-1),[]);assert.equal(ctx.wishlistProgress.completed,1);
+ assert.equal(ctx.isWishlistItemActive('one'),false,'Search completion must not wait for storage');assert.equal(ctx.isWishlistItemActive('two'),true,'Queued article checks retain the stable row marker');
+ assert.deepEqual(highlights.at(-1),['two']);assert.equal(ctx.wishlistProgress.completed,1);
  send('batch-shop-active','two',{shop:'BIKE24',active:true});send('batch-item-done','one',{id:'batch:one'});
  releaseSave();await new Promise(setImmediate);assert.equal(histories,1);assert.equal(batch.done.size,0);assert.equal(ctx.isWishlistItemActive('two'),true);
  releaseHistory();await pending;await batch.writes;assert.equal(saves,1);assert.equal(histories,1);assert.ok(batch.done.has('one'));
@@ -428,4 +429,28 @@ test('Throttled result rendering refreshes the overview and shop lists together'
  const ctx=uiContext({resultRenderTimer:undefined,setTimeout:fn=>{callback=fn;return 1;},render(){renders++;},renderTotal(){totals++;}});
  vm.runInContext(home.slice(home.indexOf('function queueResultRender('),home.indexOf('function isWishlistItemActive(')),ctx);
  ctx.queueResultRender();ctx.queueResultRender();callback();assert.equal(renders,1);assert.equal(totals,1);
+});
+
+
+test('Wishlist marker follows the frozen displayed sort monotonically despite out-of-order results and repeated shop phases',()=>{
+ const items=['a','b','c','d'].map((id,index)=>({id,query:id,list:'buy',shops:[{name:'BIKE24',offers:[{name:id,price:[30,20,40,10][index],priceKind:'exact',stock:'Auf Lager',url:'https://example.org/'+id}]}]}));
+ const batch={id:'batch',states:new Map(items.map(item=>[item.id,new Map(['BIKE24','r2-bike'].map(name=>[name,{name,done:false}]))])),active:new Map(),finished:new Set(),done:new Set(),writes:Promise.resolve()};
+ const nodes={},node=s=>nodes[s]||(nodes[s]={textContent:''}),observed=[];
+ const ctx=uiContext({wishlist:items,wishlistSort:'price',wishlistSortOrder:null,wishlistBatch:batch,checkingList:true,currentTab:1,names:['BIKE24','r2-bike'],wishlistProgress:{completed:0,total:4,percent:0},stopRequested:false,searchDeadline:undefined,setTimeout:()=>0,clearTimeout(){},Date,document:{querySelector:node},updateWishlistProgress(){},queueResultRender(){},renderTotal(){},applyWishlistSearch:rows=>rows,saveList:async()=>{},recordPriceHistory:async()=>{},syncWishlistActivity(){observed.push(ctx.wishlistDisplayItems().filter(item=>ctx.isWishlistItemActive(item.id)).map(item=>item.id));}});
+ vm.runInContext(readSource('variant-match.js')+readSource('wishlist.js'),ctx);
+ vm.runInContext(home.slice(home.indexOf('function wishlistDisplayItems('),home.indexOf('function wishlistResultItems(')),ctx);
+ vm.runInContext(home.slice(home.indexOf('function isWishlistItemActive('),home.indexOf('function syncWishlistActivity(')),ctx);
+ vm.runInContext(home.slice(home.indexOf('function resetWishlistBatchDeadline('),home.indexOf("document.querySelector('#check-wishlist').addEventListener")),ctx);
+ const order=Array.from(ctx.wishlistDisplayItems(),item=>item.id);assert.deepEqual(order,['d','b','a','c']);
+ const send=(type,itemId,shop='BIKE24',active=true)=>ctx.handleWishlistBatchMessage({type,itemId,shop,active,target:1,batchId:'batch'});
+ send('batch-shop-active','c');send('batch-shop-active','a','r2-bike');assert.deepEqual(observed.at(-1),['d']);
+ send('batch-item-done','b');items[3].shops[0].offers[0].price=99;
+ send('batch-shop-active','c','r2-bike',false);send('batch-shop-active','d');assert.deepEqual(observed.at(-1),['d']);
+ send('batch-item-done','d');assert.deepEqual(observed.at(-1),['a']);
+ send('batch-shop-active','d','r2-bike');send('batch-shop-active','c');assert.deepEqual(observed.at(-1),['a']);
+ send('batch-item-done','a');assert.deepEqual(observed.at(-1),['c']);send('batch-item-done','c');assert.deepEqual(observed.at(-1),[]);
+ const positions=observed.filter(ids=>ids.length).map(ids=>{assert.equal(ids.length,1);return order.indexOf(ids[0]);});
+ assert.ok(positions.every((value,index)=>!index||value>=positions[index-1]));
+ assert.deepEqual(Array.from(ctx.wishlistDisplayItems(),item=>item.id),order,'Price changes cannot reorder rows while checking');
+ ctx.checkingList=false;assert.ok(items.every(item=>!ctx.isWishlistItemActive(item.id)));
 });
