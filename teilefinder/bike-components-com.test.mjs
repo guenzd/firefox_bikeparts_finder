@@ -79,3 +79,25 @@ test('New .com results and old .de results survive wishlist exports and price hi
  const result=await c.bikeComponentsModernVariants({name:'Brand Model 200'},'26 mm',[],'4019238283891');
  assert.equal(result.offers.length,1);assert.equal(result.offers[0].price,66.99);assert.match(result.offers[0].url,/variantKey=1002/);
  });
+
+
+test('Direct saved variant URLs refresh their selected SKU without reopening dropdowns or reading siblings',async()=>{
+ const {c,clicks}=variantContext();
+ const result=await c.bikeComponentsModernVariants({name:'Brand Model 200',price:999,ean:'0000000000000'},'29 mm',[{kind:'option',value:'old-id',text:'29-622 | schwarz'}],'4019238283907',true);
+ assert.equal(result.offers.length,1);assert.equal(result.offers[0].price,71.99);assert.equal(result.offers[0].ean,'4019238283907');assert.match(result.offers[0].variant,/29-622/);assert.match(result.offers[0].url,/variantKey=1001/);assert.deepEqual(clicks,[]);
+});
+
+test('Direct SKU refresh retains variant and EAN filters and falls back to dropdowns when selection differs',async()=>{
+ const {c,clicks}=variantContext();
+ const result=await c.bikeComponentsModernVariants({name:'Brand Model 200'},'26 mm',[],'4019238283891',true);
+ assert.equal(result.offers[0].price,66.99);assert.equal(result.offers[0].ean,'4019238283891');assert.match(result.offers[0].url,/variantKey=1002/);assert.deepEqual(clicks,['902']);
+ const wrong=await c.bikeComponentsModernVariants({name:'Brand Model 200'},'29 mm',[],'4019238283891',true);assert.equal(wrong.offers.length,0);
+});
+
+test('A changing selected SKU price is not accepted by the direct shortcut',async()=>{
+ const {c,clicks}=variantContext();
+ const schema=c.document.querySelectorAll('script[type="application/ld+json"]')[0];
+ let changed=false;c.setTimeout=fn=>setImmediate(()=>{if(!changed){changed=true;const data=JSON.parse(schema.textContent);data.hasVariant[0].offers.price='73.99';schema.textContent=JSON.stringify(data);}fn();});
+ const result=await c.bikeComponentsModernVariants({name:'Brand Model 200'},'29 mm',[],'4019238283907',true);
+ assert.equal(result.offers[0].price,73.99);assert.deepEqual(clicks,['901'],'Unsettled direct data must use the regular variant confirmation');
+});

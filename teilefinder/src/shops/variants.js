@@ -227,10 +227,28 @@ function bikeComponentsCurrentOffer(fallback,selection=[]){
  const name=group?.name||product.name||fallback.name,url=new URL(location.href);if(key)url.searchParams.set('variantKey',key);
  return {...fallback,name,ean:productEAN(product,offer),variant:[product.color||group?.color,...selection.map(s=>s.text)].filter(Boolean).join(' | ')||product.size||'',selection,price,priceKind:'exact',stock,url:url.href,source:'Produktseite'};
 }
-async function bikeComponentsModernVariants(fallback,requested,savedSelection=[],requestedEAN=''){
+async function bikeComponentsModernVariants(fallback,requested,savedSelection=[],requestedEAN='',direct=false){
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const picker=()=>document.querySelector('#select-variant-picker');
  const initial=picker();
+ // A saved variant URL already selects a concrete SKU. Confirm its current
+ // schema and visible caption twice before doing any dropdown work.
+ const urlKey=new URL(location.href).searchParams.get('variantKey');
+ if(direct&&urlKey){
+  const current=()=>{
+   const offer=bikeComponentsCurrentOffer(fallback);
+   if(!offer||new URL(offer.url).searchParams.get('variantKey')!==urlKey||offer.stock==='Lagerstatus nicht auslesbar')return null;
+   const caption=(picker()?.textContent||'').replace(/\s+/g,' ').trim();
+   const row={...offer,variant:[offer.variant,caption].filter(Boolean).join(' | ')};
+   return variantMatches(row,requested)&&(!requestedEAN||equivalentEANs(row.ean,requestedEAN))?row:null;
+  };
+  const first=current();
+  if(first){
+   await pause(150);const second=current();
+   const signature=row=>JSON.stringify([row.ean,row.variant,row.price,row.stock,row.url]);
+   if(second&&signature(first)===signature(second))return {ready:true,offers:[second],inspectionComplete:true};
+  }
+ }
  if(!initial){const offer=bikeComponentsCurrentOffer(fallback);return {ready:!!offer,offers:offer&&variantMatches(offer,requested)&&(!requestedEAN||equivalentEANs(offer.ean,requestedEAN))?[offer]:[],inspectionComplete:!!offer};}
  const options=()=>{const id=picker()?.getAttribute('aria-controls');return id?[...document.getElementById(id)?.querySelectorAll('[role="option"]')||[]]:[];};
  const open=async()=>{if(picker()?.getAttribute('aria-expanded')!=='true')picker()?.click();for(let i=0;i<12&&!options().length;i++)await pause(100);};

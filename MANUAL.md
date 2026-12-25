@@ -166,3 +166,5 @@ Frisch bestätigte EAN-Treffer bleiben als Teilergebnisse erhalten, wenn das Pr�
 In der oberen Wunschlistenübersicht erscheinen „Ähnliche Produkte“ nur, wenn kein aktuell bestätigtes Angebot im Preis- und Variantenfilter vorliegt. Ist der Artikel gefunden, aber nicht lieferbar oder sein Lagerstatus unbekannt, entfallen dort die Vorschläge. Preise und Shop-Stati bleiben über den Artikelnamen erreichbar; gespeicherte Vorschläge werden nicht gelöscht.
 
 Die Reiter unterstützen Links-/Rechtspfeil, Pos1 und Ende; Tab führt in die ausgewählte Liste. Die zuletzt geöffnete Liste wird lokal gemerkt. Datei-Export/-Import enthält immer beide Listen einschließlich Ergebnisse und Auswahl. Alte Sicherungen werden der Einkaufsliste zugeordnet. „Hinzugefügt“ bleibt nach dem Verschieben und Zurückverschieben die ursprüngliche Reihenfolge.
+
+Bei gespeicherten bike-components-Produktlinks mit eindeutiger Variantenkennung wird zuerst die bereits ausgewählte Ausführung frisch geprüft. Wenn Preis, EAN, Variante und Lagerstatus bestätigt sind, muss das Dropdown nicht erneut geöffnet werden. Andernfalls bleibt die normale Variantenprüfung aktiv.
