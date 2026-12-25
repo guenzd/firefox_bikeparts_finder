@@ -1,13 +1,15 @@
 function challenge(){return /Just a moment|Verify you are human|Verifying you are human|Sicherheitsüberprüfung|Checking your browser|Access Denied|Bestätigen Sie.{0,40}Mensch/i.test((document.body?.innerText||'').slice(0,4000))||!!document.querySelector('iframe[src*="challenges.cloudflare.com"]');}
-function bcCards(q,limit=8){
+function bcCards(q,limit=8,expectedEAN=''){
  const products=new Map();
  if(typeof location!=='undefined'&&shopHost(location.hostname)==='bike-components.com'&&location.hostname.endsWith('.com')){
-  for(const card of document.querySelectorAll('a[data-testid="product-card-link"][href]')){
+  const listing=document.querySelector?.('#search-listing');
+  if(/^\/[a-z]{2}-[a-z]{2}\/search\/?$/.test(location.pathname||'')&&!listing)return [];
+  for(const card of (listing||document).querySelectorAll('a[data-testid="product-card-link"][href]')){
    const name=card.querySelector('[data-testid="product-card-product-name"]')?.textContent?.trim()||'';
    const priceText=card.querySelector('[data-testid="product-card-current-price"]')?.textContent||'';
    const amount=priceText.match(/(\d{1,5}(?:\.\d{3})*,\d{2})\s*€/),price=amount?euro(amount[1]):null;
    const url=safeUrl(card.getAttribute('href'),location.hostname);
-   if(name&&url&&price!==null&&(!q||matches(name,q)||validEAN(q)))products.set(url,{name,url,price,priceKind:/^\s*ab/i.test(priceText)?'from':'exact',text:'',variant:card.querySelector('[data-testid="product-card-attributes"]')?.textContent?.trim()||''});
+   if(name&&url&&price!==null&&(!q||matches(name,q)||validEAN(q)||validEAN(expectedEAN)&&relatedProductName(name+' '+(card.querySelector('[data-testid="product-card-attributes"]')?.textContent||''),q)))products.set(url,{name,url,price,priceKind:/^\s*ab/i.test(priceText)?'from':'exact',text:'',variant:card.querySelector('[data-testid="product-card-attributes"]')?.textContent?.trim()||''});
   }
   return [...products.values()].slice(0,limit);
  }
@@ -71,7 +73,7 @@ async function readShopPage(data){
   }
   if(same&&data.shopId==='bike24'&&data.metadataOnly&&data.fallback){const sheetReady=await openBike24DataSheet();const ean=currentProductEAN();if(productDropdowns().length&&(!ean||data.variant?.trim()))return bike24Details(data.fallback,false,data.variant,data.savedSelection,validEAN(data.query));return {ready:!!ean||sheetReady,eanCandidates:bike24DataSheetEANs(),offers:[{...data.fallback,ean}]};}
   if(same&&document.querySelector('h1')&&data.shopId==='bike24'&&data.fallback)return bike24Details(data.fallback,data.followLinked!==false,data.variant,data.savedSelection,validEAN(data.query));
-  if(same&&data.shopId==='bike-components'&&data.fallback&&location.hostname.endsWith('.com'))return bikeComponentsModernVariants(data.fallback,data.variant,data.savedSelection,validEAN(data.query),data.direct===true);
+  if(same&&data.shopId==='bike-components'&&data.fallback&&location.hostname.endsWith('.com')){const next=bikeComponentsVariantNavigation(data);if(next)return {ready:false,identityReady:false,variantNavigation:next,offers:[]};return bikeComponentsModernVariants(data.fallback,data.variant,data.savedSelection,validEAN(data.query),data.direct===true);}
   if(same&&data.shopId==='bike-components'&&data.fallback){const json=[...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(n=>{try{return [JSON.parse(n.textContent)];}catch{return [];}});const schema=structuredOffers(json,data.host,location.href,data.query).filter(o=>variantMatches(o,data.variant));if(schema.length&&!data.savedSelection?.length)return {ready:true,offers:schema};if(!document.querySelector('h1'))return {ready:false,offers:[]};if(document.querySelector('.pdp-variant-button[aria-controls="options-list"]')){const variants=await bikeComponentsVariants(data.fallback,data.variant,data.savedSelection,validEAN(data.query));if(variants.offers.length||variants.inspectionComplete)return {ready:true,...variants};if(data.variant&&!variantMatches(data.fallback,data.variant))return {ready:false,offers:[]};}}
   if(same&&document.querySelector('h1')&&data.shopId==='bike-discount'&&data.fallback&&document.querySelector('#productDetailConfiguratorOptions')){const variants=await bikeDiscountVariants(data.fallback,data.variant,data.savedSelection,validEAN(data.query));if(variants.length)return {ready:true,offers:variants};return {ready:!!variants.inspectionComplete,offers:[],readIssue:variants.readIssue||'optionsMissing'};}
   if(same&&document.querySelector('h1')&&data.fallback&&productDropdowns().length){const variants=await dropdownVariants(data.fallback,data.variant,data.savedSelection,validEAN(data.query));if(variants.offers.length||variants.inspectionComplete)return {ready:true,...variants};}
@@ -104,7 +106,7 @@ async function readShopPage(data){
   return bikeComponentsModernVariants({name,url:location.href},data.variant,[],validEAN(data.query));
  }
  const listingQuery=validEAN(data.query)?'':data.query;
- const cards=data.shopId==='bike-discount'?readBikeDiscountCards({q:listingQuery,limit:data.variant?40:8}):data.shopId==='bike-components'?bcCards(listingQuery,data.variant?40:8):readCards({host:data.host,q:listingQuery,limit:data.variant?40:8});
+ const cards=data.shopId==='bike-discount'?readBikeDiscountCards({q:listingQuery,limit:data.variant?40:8}):data.shopId==='bike-components'?bcCards(listingQuery,data.variant?40:8,data.expectedEAN):readCards({host:data.host,q:listingQuery,limit:data.variant?40:8});
  const json=[...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(n=>{try{return [JSON.parse(n.textContent)];}catch{return [];}});
  const rows=cards.map(c=>({name:c.name,ean:c.ean||'',variant:c.variant||c.name||'Ausführung im Shop prüfen',price:c.price,priceKind:c.priceKind,stock:stockText(c.text),url:c.url,source:'Firefox · Suchseite'}));
  const offers=dedupe(rows.length?rows:structuredOffers(json,data.host,location.href,data.query)).sort((a,b)=>Number(variantMatches(b,data.variant))-Number(variantMatches(a,data.variant))).slice(0,12);

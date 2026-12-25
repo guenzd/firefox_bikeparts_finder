@@ -46,6 +46,7 @@ function variantMatches(offer,requested){
 
 // Keep an explicitly requested variant out of the base product-name search.
 function productSearchQuery(query,variant){
+ query=typeof productCountNotation==='function'?productCountNotation(query):query;
  const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const tokens=String(variant||'').trim().match(/\d+(?:[.,]\d+)?|[a-zäöüß]+/gi)||[];
  if(!tokens.length)return query.trim();
@@ -88,14 +89,17 @@ function shareVariantEAN(shops,requested,known=''){
 function filterConflictingEANs(shops,ean,filter={}){
  if(!validEAN(ean))return shops;
  const compatible=offer=>!validEAN(offer.ean)||equivalentEANs(offer.ean,ean);
+ const query=filter.productName||filter.nameQuery||filter.query||'';
+ const named=offer=>!query||validEAN(query)||typeof relatedProductName!=='function'||relatedProductName(offer.name||'',query);
+ const related=offer=>named(offer)&&(typeof productDimensions!=='function'||productDimensions(query).every(size=>variantMatches(offer,size)));
  return shops.map(shop=>{
   let offers=(shop.offers||[]).filter(compatible);
   if(shop.matchMode==='name-fallback'){
    const confirmed=offers.some(offer=>equivalentEANs(offer.ean,ean)&&offer.priceKind==='exact'&&Number.isFinite(offer.price)&&offer.price>=(filter.minPrice??0)&&offer.price<=(filter.maxPrice??Infinity)&&variantMatches(offer,filter.variant));
-   const accepted=offer=>validEAN(offer.ean)?compatible(offer):offer.identityStatus==='checked-missing'&&!confirmed;
+   const accepted=offer=>validEAN(offer.ean)?compatible(offer):offer.identityStatus==='checked-missing'&&!confirmed&&related(offer);
    const conflicts=(shop.offers||[]).filter(offer=>!accepted(offer));
    offers=offers.filter(accepted);
-   const suggestions=conflicts.map(offer=>!validEAN(offer.ean)&&offer.identityStatus!=='checked-missing'?{...offer,identityStatus:'unverified'}:offer);
+   const suggestions=conflicts.filter(offer=>validEAN(offer.ean)||named(offer)).map(offer=>!validEAN(offer.ean)&&offer.identityStatus!=='checked-missing'?{...offer,identityStatus:'unverified'}:offer);
    return {...shop,offers,suggestions:uniqueOffers([...(shop.suggestions||[]),...suggestions]),
     ...(conflicts.length?{message:offers.length?'Weitere Ausführungen nur als Vorschlag.':'Keine bestätigte Ausführung. Ähnliche Produkte bitte prüfen.'}:{})};
   }
@@ -128,6 +132,7 @@ function offerIdentity(offer){
    return url.origin+url.pathname+'|'+JSON.stringify(selection);
   }
   url.searchParams.sort();
+  if(shopHost(url.hostname)==='bike-components.com'&&url.searchParams.get('variantKey')){url.hostname='www.bike-components.com';return url.href+'|'+gtinKey(offer.ean);}
   if(url.hostname.replace(/^www\./,'')==='r2-bike.com'){
    // r2-bike URLs identify product executions. Schema/listing labels are not
    // additional variants; actual selectable options still distinguish offers.
@@ -140,7 +145,7 @@ function offerIdentity(offer){
 }
 function uniqueOffers(offers){
  const rows=new Map();
- const quality=o=>(o.source?.includes('Produkt')?8:0)+(o.priceKind==='exact'?4:0)+(validEAN(o.ean)?2:0)+(o.stock&&!/nicht auslesbar|unbekannt/i.test(o.stock)?1:0);
+ const quality=o=>(o.source?.includes('Produkt')?8:0)+(o.priceKind==='exact'?4:0)+(validEAN(o.ean)?2:0)+(o.stock&&!/nicht auslesbar|unbekannt/i.test(o.stock)?1:0)+(o.selection?.length?1:0);
  for(const raw of offers){const offer={...raw,url:cleanShopUrl(raw.url),...(typeof raw.name==='string'?{name:shopLabelText(raw.name)}:{}),...(typeof raw.variant==='string'?{variant:shopLabelText(raw.variant)}:{}),...(Array.isArray(raw.selection)?{selection:cleanVariantSelection(raw.selection)}:{})};const key=offerIdentity(offer),old=rows.get(key);if(!old||quality(offer)>quality(old))rows.set(key,offer);}
  const values=[...rows.values()],selected=new Map();
  const r2=offer=>{try{return new URL(offer.url).hostname.replace(/^www\./,'')==='r2-bike.com';}catch{return false;}};

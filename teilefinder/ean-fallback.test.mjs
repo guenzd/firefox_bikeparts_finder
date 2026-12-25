@@ -4,12 +4,12 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
 const target='1234567890128',other='9876543210982',name='Generic gel 24er';
-async function run({batch=false,eanPrice=5,namePrice=15,nameEAN='',stock='Auf Lager',saved=false,blocked=false,useEAN=true}={}){
+async function run({batch=false,eanPrice=5,namePrice=15,nameEAN='',stock='Auf Lager',saved=false,blocked=false,useEAN=true,requestName=name,firstShop='bike24',returnedName='Generic gel 24x40ml'}={}){
  const messages=[],reads=[],navigations=[],tabs=new Map(),cache={};let listener,resolveDone,next=0;
  const done=new Promise(resolve=>resolveDone=resolve),home='chrome-extension://unit/ui/home.html';
- const product='https://www.bike24.de/generic-pack',fresh=(ean,price)=>({name:'Generic gel 24x40ml',variant:'Citrus',ean,price,priceKind:'exact',stock,url:product});
+ const product='https://www.bike24.de/generic-pack',fresh=(ean,price)=>({name:returnedName,variant:'Citrus',ean,price,priceKind:'exact',stock,url:product});
  const platform={storage:{local:{async get(key){return {[key]:cache[key]};},async set(values){Object.assign(cache,values);}}},runtime:{getURL:()=>home,onMessage:{addListener(fn){listener=fn;}},async sendMessage(data){messages.push(data);if(data.type==='batch-complete'||!batch&&messages.filter(row=>row.type==='result').length===4)resolveDone();}},tabs:{async create(options){const tab={id:++next,...options};tabs.set(tab.id,tab);navigations.push(options.url);return {...tab};},async update(id,options){Object.assign(tabs.get(id),options);navigations.push(options.url);return {...tabs.get(id)};},async get(id){return {...tabs.get(id)};},async sendMessage(id,data){
-  reads.push(data);const isEAN=data.query===target,first=data.shopId==='bike24';
+  reads.push(data);const isEAN=data.query===target,first=data.shopId===firstShop;
   if(blocked&&first)return {blocked:true,ready:false,offers:[]};
   const row=first?fresh(isEAN?target:nameEAN,isEAN?eanPrice:namePrice):{...fresh(target,16),url:'https://'+data.host+'/generic-pack'};
   if(data.type==='ready')return {ready:true};
@@ -18,7 +18,7 @@ async function run({batch=false,eanPrice=5,namePrice=15,nameEAN='',stock='Auf La
  const ctx=vm.createContext({platform,URL,setTimeout:(fn,ms)=>ms<10000?setImmediate(fn):setTimeout(fn,ms),clearTimeout});
  for(const file of ['identifiers','products','variant-match','catalog'])vm.runInContext(readFileSync(new URL('./src/core/'+file+'.js',import.meta.url),'utf8'),ctx);
  vm.runInContext('var searchPlatform=platform;\n'+readFileSync(new URL('./src/core/search-controller.js',import.meta.url),'utf8'),ctx);
- const item={itemId:'one',query:name,ean:target,useEAN,variant:'Citrus',minPrice:10,maxPrice:20,knownShops:saved?[{name:'BIKE24',offers:[fresh('',999)]}]:[]};
+ const item={itemId:'one',query:requestName,ean:target,useEAN,variant:'Citrus',minPrice:10,maxPrice:20,knownShops:saved?[{name:'BIKE24',offers:[fresh('',999)]}]:[]};
  await listener(batch?{type:'wishlist-search',id:'batch',items:[item]}:{...item,type:'search',id:'single',nameFallback:true,refreshKnown:saved},{url:home,tab:{id:99}});
  await done;await vm.runInContext('productCacheWrites',ctx);
  return {cache,messages,reads,navigations,created:next,result:messages.findLast(row=>row.type==='result'&&row.shop==='BIKE24')};
@@ -59,3 +59,14 @@ for(const batch of [false,true])test(`${batch?'Wishlist':'Ad hoc'} explicitly di
 });
 
 test('Explicitly disabling the EAN filter keeps name-matched products with another EAN eligible',async()=>{const r=await run({useEAN:false,nameEAN:other});assert.equal(r.result.offers[0].ean,other);assert.equal(r.result.offers[0].price,15);});
+
+
+test('bike-components EAN fallback simplifies dimensional navigation while retaining the original identity and filters',async()=>{
+ const requested='Acme Flow Ventil 60mm';
+ const r=await run({requestName:requested,returnedName:'Acme Flow Ventil',firstShop:'bike-components',nameEAN:target});
+ const result=r.messages.findLast(row=>row.type==='result'&&row.shop==='bike-components');
+ assert.equal(result.offers[0].ean,target);assert.equal(result.offers[0].price,15);assert.equal(result.matchMode,'name-fallback');assert.equal(result.query,requested);
+ assert.ok(r.navigations.some(url=>url.includes('bike-components.com/de-de/search')&&new URL(url).searchParams.get('filters[term]')==='Acme Flow Ventil'));
+ assert.ok(r.reads.some(data=>data.shopId==='bike-components'&&data.type==='extract'&&data.query===requested&&data.expectedEAN===target&&data.variant==='Citrus'));
+ assert.equal(r.created,4);
+});

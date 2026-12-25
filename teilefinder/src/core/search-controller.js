@@ -37,11 +37,22 @@ function recordReadError(entry,error){
   if(label&&(Object.keys(details).length<8||label in details))details[label]=(details[label]||0)+1;
  }
 }
-const shopMessage=(job,shop,tab,data,ms)=>profileStep(job,shop,data.type==='extract'?'listing':'detail',async()=>{
+const readShopMessage=(job,shop,tab,data,ms)=>profileStep(job,shop,data.type==='extract'?'listing':'detail',async()=>{
  const entry=searchProfile(job).shops[shop.id],outcomes=entry.outcomes||(entry.outcomes={});
  try{const result=await boundedMessage(tab,data,ms);const status=!result?'noResponse':result.blocked?'blocked':result.ready?'ready':'notReady';outcomes[status]=(outcomes[status]||0)+1;if(['productNotReady','optionsMissing','noMatchingOption','selectionUnconfirmed','priceMissing','fromPrice','stockMissing','selectionUnsettled','identityNotReady'].includes(result?.readIssue)){const issues=entry.readIssues||(entry.readIssues={});issues[result.readIssue]=(issues[result.readIssue]||0)+1;}if(result?.pageMatchesRequested===false)outcomes.pageMismatch=(outcomes.pageMismatch||0)+1;return result;}
  catch(error){outcomes.errors=(outcomes.errors||0)+1;recordReadError(entry,error);throw error;}
 });
+async function shopMessage(job,shop,tab,data,ms){
+ if(shop.id==='bike-components'&&['extract','detail'].includes(data.type)&&job.expectedEAN)data={...data,expectedEAN:job.expectedEAN};
+ let result=await readShopMessage(job,shop,tab,data,ms);
+ for(let attempt=0;attempt<2&&jobActive(job)&&shop.id==='bike-components'&&data.type==='detail'&&result?.variantNavigation;attempt++){
+  let next;try{next=new URL(result.variantNavigation);}catch{return result;}
+  if(next.protocol!=='https:'||!sameShopHost(next.hostname,shop.host)||!sameShopProductUrl(next.href,data.url)||!next.searchParams.get('variantKey')||!/^\d+$/.test(next.searchParams.get('productId')||''))return result;
+  await navigateShop(job,shop,tab,next.href);await shopPause(job,shop,750);if(!jobActive(job))return result;
+  result=await readShopMessage(job,shop,tab,data,ms);
+ }
+ return result;
+}
 const sameProductPath=(before,after)=>{try{return new URL(before).pathname===new URL(after).pathname;}catch{return true;}};
 async function reloadHashNavigation(tab,before,after){
  let a,b;try{a=new URL(before);b=new URL(after);}catch{return;}
@@ -159,7 +170,7 @@ function trustedProductHints(rows,shop){return (Array.isArray(rows)?rows:[]).fil
 async function loadProductHints(job){
  if(!searchPlatform.storage?.local)return;
  try{await boundedOperation(productCacheWrites,1500);const data=await boundedOperation(searchPlatform.storage.local.get('productUrlCache'),1500);const identifier=job.knownEAN||validEAN(job.query),keys=identifier?eanRepresentations(identifier).map(ean=>'ean:'+ean):[productCacheKey(job)],saved=keys.map(key=>data.productUrlCache?.[key]).filter(Boolean);
-  for(const shop of shops){const stored=trustedProductHints(saved.flatMap(entry=>entry[shop.name]||[]),shop);if(!stored.length)continue;const known=job.knownShops.find(s=>s.name===shop.name);if(known)known.offers=uniqueOffers([...(known.offers||[]),...stored]);else job.knownShops.push({name:shop.name,offers:stored});}
+  for(const shop of shops){const stored=trustedProductHints(saved.flatMap(entry=>entry[shop.name]||[]),shop).filter(offer=>validEAN(offer.ean)||!job.nameQuery||relatedProductName(offer.name||'',job.nameQuery));if(!stored.length)continue;const known=job.knownShops.find(s=>s.name===shop.name);if(known)known.offers=uniqueOffers([...(known.offers||[]),...stored]);else job.knownShops.push({name:shop.name,offers:stored});}
  }catch{}
 }
 function saveProductHints(job,shop,offers){
@@ -261,6 +272,7 @@ async function runInShopLane(job,shop,searchQuery=job.query){
 }
 async function runShop(job,shop,searchQuery=job.query,modelNavigation=''){
  let tab,resolvedQuery=modelNavigation||searchQuery;
+ if(shop.id==='bike-components'&&job.matchMode==='name-fallback'&&validEAN(job.expectedEAN)&&!modelNavigation)resolvedQuery=productNavigationQuery(searchQuery);
  const expectedEAN=validEAN(searchQuery)||validEAN(job.expectedEAN);
  const send=async data=>{if(!jobActive(job))return;if(modelNavigation)data={...data,offers:(data.offers||[]).filter(o=>modelNameMatches(o.name||'',searchQuery))};const requestedEAN=validEAN(searchQuery);if(requestedEAN){data={...data,offers:narrowEANResults((data.offers||[]).filter(o=>equivalentEANs(o.ean,requestedEAN)),job.nameQuery),suggestions:[]};
   if(data.type==='result'&&!data.offers.length&&tab&&jobActive(job)){
@@ -282,7 +294,7 @@ async function runShop(job,shop,searchQuery=job.query,modelNavigation=''){
  try{
   const hints=modelNavigation?[]:trustedProductHints(job.knownShops.find(s=>s.name===shop.name)?.offers,shop).filter(o=>!validEAN(searchQuery)||!validEAN(o.ean)||equivalentEANs(o.ean,searchQuery));
   tab=await profileStep(job,shop,'navigation',()=>shopTab(job.source,shop,hints[0]?.url||shop.search(resolvedQuery)));job.pendingNavigation={tab:tab.id,url:hints[0]?.url||shop.search(resolvedQuery),samePath:sameProductPath(tab.previousUrl,hints[0]?.url||shop.search(resolvedQuery))};
-  if(hints.length){await send({type:'status',message:'Bekannte Produktseiten werden direkt aktualisiert…'});const direct=await readKnownProducts(job,shop,tab,searchQuery);if(!jobActive(job))return;if(direct.length){await send({type:'result',offers:direct,message:''});return;}if(job.refreshKnown){await send({type:'result',offers:[],message:'Gespeicherte Produktseite aktuell nicht bestätigt. Bitte im Shop prüfen.'});return;}await navigateShop(job,shop,tab.id,shop.search(searchQuery));}
+  if(hints.length){await send({type:'status',message:'Bekannte Produktseiten werden direkt aktualisiert…'});const direct=await readKnownProducts(job,shop,tab,searchQuery);if(!jobActive(job))return;if(direct.length){await send({type:'result',offers:direct,message:''});return;}if(job.refreshKnown){await send({type:'result',offers:[],message:'Gespeicherte Produktseite aktuell nicht bestätigt. Bitte im Shop prüfen.'});return;}await navigateShop(job,shop,tab.id,shop.search(resolvedQuery));}
   let previous='',stable=0,last,broadened=!!modelNavigation,emptyReads=0;
   for(let i=0;i<12&&jobActive(job);i++){
    // Keep the initial/navigation wait and slow/blocked retries. Once cards

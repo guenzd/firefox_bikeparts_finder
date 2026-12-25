@@ -1,7 +1,8 @@
 // Extraction helpers shared with Teilefinder.
 function safeUrl(value,host){try{const u=new URL(value,'https://'+host);return u.protocol==='https:' && sameShopHost(u.hostname,host) ? u.href : null;}catch{return null;}}
 function euro(value){if(typeof value==='number')return Number.isFinite(value)&&value>0?Math.round(value*100)/100:null;const text=String(value??'').replace(/\s/g,'');const n=Number(text.includes(',')?text.replace(/\./g,'').replace(',','.'):text);return Number.isFinite(n)&&n>0?Math.round(n*100)/100:null;}
-function productNameText(value){return String(value||'').toLowerCase().replace(/['’‘`´ʼ]/g,'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[‐‑–—-]/g,' ').replace(/\s+/g,' ').trim();}
+function productCountNotation(value){return String(value||'').replace(/(?<![a-z0-9-])(\d{1,2})\s*(?:s|speed)\b/gi,'$1-fach');}
+function productNameText(value){return productCountNotation(value).toLowerCase().replace(/['’‘`´ʼ]/g,'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[‐‑–—-]/g,' ').replace(/\s+/g,' ').trim();}
 // Fold display case for identity words while preserving existing lexical bundle guards.
 function productIdentityText(value){return productNameText(value).replace(/ß/g,'ss');}
 // Strong model identifiers survive shop-specific series and marketing names.
@@ -57,6 +58,16 @@ function matches(name,q){
   }
   return token.length>2&&text.includes(token);
  })||modelNameMatches(name,q);
+}
+// Navigation may omit dimensional qualifiers only when a known EAN still
+// verifies the actual item. Keep pack counts and strong model codes intact.
+function productNavigationQuery(query){
+ const clean=productCountNotation(query).replace(/(?<![a-z0-9])\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|kg|g|l)\b/gi,' ').replace(/[|,;()[\]]/g,' ').replace(/\s+/g,' ').trim();
+ return clean.split(/\s+/).length>=2?clean:query;
+}
+function productDimensions(query){return String(query||'').match(/(?<![a-z0-9])\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|kg|g|l)\b/gi)||[];}
+function relatedProductName(name,query){
+ return matches(name,query)||typeof variantMatches==='function'&&variantMatches({name},productNavigationQuery(query));
 }
 function stockText(text){if(/benachrichtigen\s+Sie\s+mich,?\s+sobald\s+der\s+Artikel\s+lieferbar\s+ist/i.test(String(text||'')))return 'Nicht lieferbar';const patterns=[/\b(?:in\s+(?:ca\.?\s*)?|(?:Lieferzeit|lieferbar)\s*:?\s*(?:in\s*)?(?:ca\.?\s*)?)\d+(?:\s*[-–]\s*\d+)?\s*Wochen?\b/i,/\bin\s+(?:ca\.?\s*)?\d+(?:\s*[-–]\s*\d+)?\s*Tagen?\b/i,/(?:Lagernd,\s*Lieferzeit\s*\d+(?:\s*[-–]\s*\d+)?\s*Tage)/i,/(?:nicht (?:mehr )?(?:lieferbar|verfügbar|auf lager)|ausverkauft|out of stock)/i,/(?:verfügbar|lieferbar|erhältlich)\s+ab\s+(?:dem\s+)?\d{1,2}\.\s*\d{1,2}\.(?:[ \t]*\d{4})?/i,/(?:verfügbar (?:ab|in) [^\n.;]{1,65}|available (?:from|in) [^\n.;]{1,65})/i,/(?:ab lager verfügbar|sofort lieferbar|lagernd|auf lager|in stock|available from stock)/i,/(?:Versand in|Lieferzeit:?|delivery time:?|lieferbar in)\s*[^\n.;]{1,65}/i,/\b\d+(?:\s*[-–]\s*\d+)?\s*(?:Arbeitstage|Werktage|working days)\b/i];for(const re of patterns){const m=text.match(re);if(m)return m[0].trim();}return 'Lagerstatus nicht auslesbar';}
 function walk(x,fn){if(!x||typeof x!=='object')return;fn(x);for(const v of Object.values(x))walk(v,fn);}

@@ -207,6 +207,40 @@ function bikeComponentsVariantKey(value){
   return keys.size===1?[...keys][0]:'';
  }catch{return '';}
 }
+// Resolve only explicit variants of this product family from the flat Nuxt
+// payload. The sibling product ID selects colour; referenceKey selects size.
+function bikeComponentsVariantIdentity(key='',ean=''){
+ try{
+  const family=location.pathname.match(/-(\d+)\/?$/)?.[1],a=JSON.parse(document.querySelector('#__NUXT_DATA__')?.textContent||'null');
+  if(!family||!Array.isArray(a))return null;
+  const values=(index,seen=new Set(),depth=0)=>{
+   if(!Number.isInteger(index)||index<0||index>=a.length||depth>12||seen.has(index))return [];
+   seen.add(index);const row=a[index];
+   if(typeof row==='string'||typeof row==='number')return [String(row)];
+   if(Array.isArray(row))return row.flatMap(n=>values(n,seen,depth+1));
+   if(!row||typeof row!=='object')return [];
+   return ['value','fieldSet','groupSet'].filter(k=>Number.isInteger(row[k])).flatMap(k=>values(row[k],seen,depth+1));
+  };
+  const found=[];
+  for(const parent of a){
+   if(!parent||typeof parent!=='object'||String(a[parent.masterKey])!==family||!Array.isArray(a[parent.variants]))continue;
+   const productId=String(a[parent.id]);if(!/^\d+$/.test(productId))continue;
+   for(const index of a[parent.variants]){
+    const variant=a[index],variantKey=variant&&a[variant.referenceKey];if(typeof variantKey!=='string')continue;
+    const attrs=a[variant.advancedAttributes],attribute=attrs&&a[attrs.stdEan],ids=attribute?values(attribute.values):[];
+    if(ean?ids.some(id=>equivalentEANs(id,ean)):key&&variantKey===key)found.push({key:variantKey,productId});
+   }
+  }
+  const unique=[...new Map(found.map(row=>[JSON.stringify(row),row])).values()];return unique.length===1?unique[0]:null;
+ }catch{return null;}
+}
+function bikeComponentsVariantNavigation(data){
+ const current=new URL(location.href),saved=new URL(data.url||location.href);
+ const key=saved.searchParams.get('variantKey')||saved.searchParams.get('o')?.match(/^(\d+)/)?.[1]||'';
+ const target=bikeComponentsVariantIdentity('',validEAN(data.query)||validEAN(data.expectedEAN))||bikeComponentsVariantIdentity(key);
+ if(!target||target.key===current.searchParams.get('variantKey')&&target.productId===current.searchParams.get('productId'))return '';
+ current.search='';current.searchParams.set('productId',target.productId);current.searchParams.set('variantKey',target.key);return current.href;
+}
 function bikeComponentsCurrentOffer(fallback,selection=[]){
  const selected=selection[0]?.value||document.querySelector('#select-variant-picker-listbox input:checked')?.value;
  const key=bikeComponentsVariantKey(selected)||new URL(location.href).searchParams.get('variantKey'),products=[];
@@ -224,7 +258,7 @@ function bikeComponentsCurrentOffer(fallback,selection=[]){
  if(priced.length!==1)return null;
  const offer=priced[0],price=euro(offer.price),status=String(offer.availability||'').split('/').pop();
  const stock={InStock:'Auf Lager',OutOfStock:'Ausverkauft',SoldOut:'Ausverkauft',PreOrder:'Vorbestellung',BackOrder:'Nachbestellung',LimitedAvailability:'Begrenzt verfügbar'}[status]||'Lagerstatus nicht auslesbar';
- const name=group?.name||product.name||fallback.name,url=new URL(location.href);if(key)url.searchParams.set('variantKey',key);
+ const name=group?.name||product.name||fallback.name,url=new URL(location.href);if(key){url.searchParams.set('variantKey',key);const identity=bikeComponentsVariantIdentity(key);if(identity)url.searchParams.set('productId',identity.productId);}
  return {...fallback,name,ean:productEAN(product,offer),variant:[product.color||group?.color,...selection.map(s=>s.text)].filter(Boolean).join(' | ')||product.size||'',selection,price,priceKind:'exact',stock,url:url.href,source:'Produktseite'};
 }
 async function bikeComponentsModernVariants(fallback,requested,savedSelection=[],requestedEAN='',direct=false){
@@ -253,12 +287,21 @@ async function bikeComponentsModernVariants(fallback,requested,savedSelection=[]
  const options=()=>{const id=picker()?.getAttribute('aria-controls');return id?[...document.getElementById(id)?.querySelectorAll('[role="option"]')||[]]:[];};
  const open=async()=>{if(picker()?.getAttribute('aria-expanded')!=='true')picker()?.click();for(let i=0;i<12&&!options().length;i++)await pause(100);};
  await open();
- const choices=options().map(node=>({value:node.querySelector('input[type="radio"]')?.value,text:(node.textContent||'').trim(),disabled:node.getAttribute('aria-disabled')==='true'})).filter(c=>c.value&&c.text&&!c.disabled);
+ const choices=options().map(node=>({value:node.querySelector('input[type="radio"]')?.value,text:(node.textContent||'').trim(),disabled:node.getAttribute('aria-disabled')==='true'})).filter(c=>c.value&&c.text);
  const color=bikeComponentsCurrentOffer(fallback)?.variant||'';
  const matching=choices.filter(c=>!requested||variantMatches({name:fallback.name,variant:color+' | '+c.text},requested));
  const saved=savedChoice(matching,savedSelection.find(s=>s.kind==='option'),'text');
  const ordered=saved?[saved,...matching.filter(c=>c!==saved)]:matching,rows=[];
- for(const choice of ordered.slice(0,24)){
+ // The radio IDs explicitly map to SKU records; stable per-SKU schema data
+ // needs no click on every size (including unavailable options).
+ const mapped=()=>ordered.length&&ordered.length<=24?ordered.map(choice=>bikeComponentsVariantKey(choice.value)?bikeComponentsCurrentOffer(fallback,[{kind:'option',id:'select-variant-picker',value:choice.value,text:choice.text}]):null):[];
+ const first=mapped();
+ if(first.length&&first.every(Boolean)){
+  await pause(150);const second=mapped();
+  const signature=items=>JSON.stringify(items.map(o=>o&&[o.ean,o.variant,o.price,o.stock,o.url]));
+  if(second.every(Boolean)&&signature(first)===signature(second))return {ready:true,offers:dedupe(second.filter(o=>variantMatches(o,requested)&&(!requestedEAN||equivalentEANs(o.ean,requestedEAN)))),inspectionComplete:true};
+ }
+ for(const choice of ordered.filter(c=>!c.disabled).slice(0,24)){
   await open();const node=options().find(n=>n.querySelector('input[type="radio"]')?.value===choice.value);if(!node)continue;
   const before=new URL(location.href).searchParams.get('variantKey'),wasSelected=node.getAttribute('aria-selected')==='true';
   node.click();await pause(350);
